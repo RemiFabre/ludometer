@@ -63,6 +63,24 @@ let evaluator = null; // the OPPONENT's net: the one `search` plays with
 let coach = null;
 let mainSpec = null; // the runtime/EP the main net settled on; the coach reuses it
 let searchConfig = {};
+/* Per-bot search rules. A bot's entry in model/bots.json may carry a
+ * `"search": {"fpu_parent": true, "fpu_reduction": 0.2}` block; the page sends
+ * it with "init" (the opponent) and "coach" (the advice net), and only that
+ * bot's searches use it. A bot without the block searches exactly as it always
+ * has: search improvements ship inside new bots, never under existing ones. */
+let botSearch = {};
+let coachSearch = {};
+
+function searchOptions(block) {
+  const out = {};
+  if (block && typeof block === "object") {
+    if (block.fpu_parent === true) out.fpuParent = true;
+    if (typeof block.fpu_reduction === "number" && block.fpu_reduction >= 0) {
+      out.fpuReduction = block.fpu_reduction;
+    }
+  }
+  return out;
+}
 /* Cancellation is a GENERATION, not a flag. A flag had a race: "cancel" then
  * "search" arrive back to back, the new search resets the flag before the
  * still-running analysis checks it, and the analysis runs its whole budget
@@ -152,6 +170,8 @@ async function init(msg) {
   if (!evaluator) throw new Error("no usable onnxruntime backend — " + tried.join("; "));
 
   searchConfig = { ...(BATCH_BY_BACKEND[evaluator.backend] || { batch: 1, minBatch: 1 }) };
+  botSearch = searchOptions(msg.search);
+  coachSearch = {};
   return {
     bytes: bytes.length,
     backend: evaluator.backend,
@@ -166,6 +186,7 @@ async function init(msg) {
 async function coachInit(msg) {
   if (!msg.modelUrl) {
     coach = null;
+    coachSearch = {};
     return { coach: false };
   }
   if (!ort || !mainSpec) throw new Error("the opponent's net must load first");
@@ -176,11 +197,14 @@ async function coachInit(msg) {
   });
   const warm = AzulState.newGame(1, new Rng(1));
   await coach.evaluate(warm, warm.legalActions());
+  coachSearch = searchOptions(msg.search);
   return { coach: true, bytes: bytes.length };
 }
 
 /** Whoever gives advice: the dedicated coach net, or the opponent itself. */
 const adviser = () => coach || evaluator;
+/** ...and the search rules that go with that net. */
+const adviserConfig = () => ({ ...searchConfig, ...(coach ? coachSearch : botSearch) });
 
 /** The search's own timing, so the page can show a real positions/s. */
 let lastRate = null;
@@ -200,7 +224,7 @@ async function search(msg) {
     return { action: legal[0], search: { sims: 0, elapsedS: 0, forced: true } };
   }
 
-  const mcts = new MCTS(evaluator, searchConfig, new Rng(rng.next()));
+  const mcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
   const gen = cancelGen;
   const result = await mcts.search(state, {
     timeLimitS: msg.budgetS,
@@ -257,7 +281,7 @@ async function rate(msg) {
     return { coach: { ...base, delta: 0, forced: true } };
   }
 
-  const mcts = new MCTS(adviser(), searchConfig, new Rng(rng.next()));
+  const mcts = new MCTS(adviser(), adviserConfig(), new Rng(rng.next()));
   // honors cancel like every other search: when the human moves, the opponent
   // gets the worker back and the verdict is read from the tree as it stands
   const gen = cancelGen;
@@ -313,7 +337,7 @@ async function analyze(msg) {
   const base = { budgetS: msg.budgetS, legal: legal.length, sims: 0, elapsedS: 0 };
   if (legal.length <= 1) return { analysis: { ...base, forced: true, children: [] } };
 
-  const mcts = new MCTS(adviser(), searchConfig, new Rng(rng.next()));
+  const mcts = new MCTS(adviser(), adviserConfig(), new Rng(rng.next()));
   const gen = cancelGen;
   const result = await mcts.search(state, {
     timeLimitS: msg.budgetS,

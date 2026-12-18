@@ -406,6 +406,8 @@ async function loadBot(b) {
           wasm: new URL(BACKENDS[name].wasm, import.meta.url).href,
         })),
         modelUrl: new URL("../" + b.dir + "/model.onnx", import.meta.url).href,
+        // this bot's own search rules, if its bots.json entry has any (see worker.js)
+        search: b.search || null,
       },
       (msg) => {
         if (msg.type !== "loading") return;
@@ -496,7 +498,11 @@ async function ensureAdviser() {
   adviserState = "loading";
   say("downloading " + top.name + ", the advice net (13 MB, cached after once)");
   try {
-    await ask({ type: "coach", modelUrl: new URL("../" + top.dir + "/model.onnx", import.meta.url).href });
+    await ask({
+      type: "coach",
+      modelUrl: new URL("../" + top.dir + "/model.onnx", import.meta.url).href,
+      search: top.search || null,
+    });
     adviserState = "ready";
     say(top.name + " is ready to advise");
     return true;
