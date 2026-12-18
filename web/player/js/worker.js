@@ -70,11 +70,17 @@ let searchConfig = {};
  * has: search improvements ship inside new bots, never under existing ones. */
 let botSearch = {};
 let coachSearch = {};
+/* With `tree_reuse` the opponent's search object lives across moves, so that a
+ * search can start from what the previous one already explored (mcts.js
+ * `treeReuse`); it finds its place by comparing positions, so a new game or
+ * an undo simply starts fresh. Dropped whenever the opponent changes. */
+let botMcts = null;
 
 function searchOptions(block) {
   const out = {};
   if (block && typeof block === "object") {
     if (block.fpu_parent === true) out.fpuParent = true;
+    if (block.tree_reuse === true) out.treeReuse = true;
     if (typeof block.fpu_reduction === "number" && block.fpu_reduction >= 0) {
       out.fpuReduction = block.fpu_reduction;
     }
@@ -172,6 +178,7 @@ async function init(msg) {
   searchConfig = { ...(BATCH_BY_BACKEND[evaluator.backend] || { batch: 1, minBatch: 1 }) };
   botSearch = searchOptions(msg.search);
   coachSearch = {};
+  botMcts = null;
   return {
     bytes: bytes.length,
     backend: evaluator.backend,
@@ -224,7 +231,13 @@ async function search(msg) {
     return { action: legal[0], search: { sims: 0, elapsedS: 0, forced: true } };
   }
 
-  const mcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
+  let mcts;
+  if (botSearch.treeReuse) {
+    if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
+    mcts = botMcts;
+  } else {
+    mcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
+  }
   const gen = cancelGen;
   const result = await mcts.search(state, {
     timeLimitS: msg.budgetS,
