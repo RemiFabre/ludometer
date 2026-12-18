@@ -1,0 +1,33 @@
+{
+  "agents": {
+    "c1_016384": "mcts:runs/rlx_c1/checkpoints/ckpt-016384.pt?sims=2200&engine=rust",
+    "lapis": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt?sims=2200&engine=rust"
+  },
+  "games": 100,
+  "matches": [
+    {
+      "a": "c1_016384",
+      "b": "lapis",
+      "n_games": 100,
+      "wins": 39,
+      "draws": 4,
+      "losses": 57,
+      "win_rate": 0.41,
+      "mean_score_diff": -1.67,
+      "mean_score_a": 42.08,
+      "mean_score_b": 43.75,
+      "mean_moves": 54.04,
+      "base_seed": 1041218,
+      "truncated": 0
+    }
+  ],
+  "elo": {
+    "c1_016384": -31.45288035923949,
+    "lapis": 31.45288035923949
+  },
+  "elo_err": {
+    "c1_016384": 707106.7823945112,
+    "lapis": 707106.7823945112
+  },
+  "anchors": {}
+}

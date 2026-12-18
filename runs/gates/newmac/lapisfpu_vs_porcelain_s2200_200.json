@@ -1,0 +1,33 @@
+{
+  "agents": {
+    "lapisfpu": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt?sims=2200&engine=rust&fpu=parent",
+    "porcelain": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-000000.pt?sims=2200&engine=rust"
+  },
+  "games": 200,
+  "matches": [
+    {
+      "a": "lapisfpu",
+      "b": "porcelain",
+      "n_games": 200,
+      "wins": 152,
+      "draws": 4,
+      "losses": 44,
+      "win_rate": 0.77,
+      "mean_score_diff": 6.09,
+      "mean_score_a": 44.865,
+      "mean_score_b": 38.775,
+      "mean_moves": 54.165,
+      "base_seed": 1051218,
+      "truncated": 0
+    }
+  ],
+  "elo": {
+    "lapisfpu": 104.62268712604556,
+    "porcelain": -104.62268712604556
+  },
+  "elo_err": {
+    "lapisfpu": 707106.7832178111,
+    "porcelain": 707106.783217811
+  },
+  "anchors": {}
+}

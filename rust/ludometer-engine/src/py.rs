@@ -378,6 +378,8 @@ pub fn config_from_dict(data: Option<&Bound<'_, PyDict>>) -> PyResult<MctsConfig
         get!("dirichlet_eps", dirichlet_eps, f64);
         get!("chance_children", chance_children, usize);
         get!("fpu", fpu, f64);
+        get!("fpu_parent", fpu_parent, bool);
+        get!("fpu_reduction", fpu_reduction, f64);
         get!("tree_reuse", tree_reuse, bool);
         get!("decisive_eps", decisive_eps, f64);
         get!("decisive_min_visit_frac", decisive_min_visit_frac, f64);
@@ -407,6 +409,8 @@ pub fn config_to_dict<'py>(py: Python<'py>, cfg: &MctsConfig) -> PyResult<Bound<
     d.set_item("chance_children", cfg.chance_children)?;
     d.set_item("chance_backup", "mean")?;
     d.set_item("fpu", cfg.fpu)?;
+    d.set_item("fpu_parent", cfg.fpu_parent)?;
+    d.set_item("fpu_reduction", cfg.fpu_reduction)?;
     d.set_item("tree_reuse", cfg.tree_reuse)?;
     d.set_item("decisive_eps", cfg.decisive_eps)?;
     d.set_item("decisive_min_visit_frac", cfg.decisive_min_visit_frac)?;

@@ -34,7 +34,8 @@ __all__ = ["BOOTSTRAP", "PRICES", "launch", "ledger_totals", "main"]
 
 LEDGER = Path("runs/cloud/ledger.jsonl")
 NAMESPACE = "pollen-robotics"
-CAP_USD = 90.0
+# Sept 2026 spend $72.98 + a further $50 approved on 2026-12-18, counted from that day.
+CAP_USD = 122.9
 IMAGE = "python:3.12-slim"
 LABEL = "rl-experiment"
 
@@ -49,9 +50,13 @@ PRICES = {
     "l4x1": 0.80,
     "a10g-small": 1.00,
     "a10g-large": 1.50,
+    # added 2026-12-18 from `hf jobs hardware`
+    "l40sx1": 1.80,
+    "rtx-pro-6000": 2.75,
+    "a100-large": 2.50,
 }
 
-GPU_FLAVORS = {"t4-small", "t4-medium", "l4x1", "a10g-small", "a10g-large"}
+GPU_FLAVORS = {"t4-small", "t4-medium", "l4x1", "a10g-small", "a10g-large", "l40sx1", "rtx-pro-6000", "a100-large"}
 
 # vCPUs per flavor: `nproc` inside a job reports the HOST's cores (64 on the
 # first smoke job), so the generator must be told how many drivers to run.
@@ -65,17 +70,15 @@ VCPUS = {
     "l4x1": 8,
     "a10g-small": 4,
     "a10g-large": 12,
+    "l40sx1": 8,
+    "rtx-pro-6000": 23,
+    "a100-large": 12,
 }
 
 BOOTSTRAP = r"""
 set -euo pipefail
 echo "[rl-experiment] bootstrap on $(nproc) cpus"
-pip install -q --no-cache-dir numpy huggingface_hub >/dev/null
-if [ "${RLX_CUDA:-0}" = "1" ]; then
-  pip install -q --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu124 >/dev/null
-else
-  pip install -q --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu >/dev/null
-fi
+pip install -q --no-cache-dir huggingface_hub >/dev/null
 python - <<'PY'
 import os
 from huggingface_hub import hf_hub_download
@@ -83,48 +86,7 @@ p = hf_hub_download(os.environ["RLX_SRC_REPO"], os.environ["RLX_BUNDLE"], repo_t
 print("[rl-experiment] bundle", p)
 PY
 mkdir -p /work/tree && tar -xzf "/work/src/$RLX_BUNDLE" -C /work/tree
-cd /work/tree
-export PYTHONPATH=/work/tree OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
-RLX_ENGINE_ARGS=""
-if [ "${RLX_RUST:-0}" = "1" ]; then
-  # The Rust engine (rust/ludometer-engine -> the ludometer_rs extension): a
-  # toolchain install plus a release build, ~2-3 minutes of an 8-hour job.
-  t_rust=$(date +%s)
-  apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq curl build-essential >/dev/null 2>&1 || true
-  curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null 2>&1
-  . "$HOME/.cargo/env"
-  pip install -q --no-cache-dir maturin >/dev/null
-  (cd rust/ludometer-engine && maturin build --release -o /work/wheels >/dev/null 2>&1) || { echo "[rl-experiment] rust build FAILED"; exit 7; }
-  pip install -q --no-cache-dir /work/wheels/ludometer_rs-*.whl >/dev/null
-  python -c "import ludometer_rs; print('[rl-experiment] ludometer_rs', ludometer_rs.__version__, 'built in', $(date +%s)-$t_rust, 's')"
-  RLX_ENGINE_ARGS="--engine rust"
-fi
-if [ -n "${RLX_ASSET:-}" ]; then
-python - <<'PY'
-import os
-from huggingface_hub import hf_hub_download
-# comma-separated: the first is the positions file, the rest are extras
-for name in os.environ["RLX_ASSET"].split(","):
-    p = hf_hub_download(os.environ["RLX_SRC_REPO"], name, repo_type="dataset", local_dir="/work/assets")
-    print("[rl-experiment] asset", p)
-PY
-RLX_ASSET="${RLX_ASSET%%,*}"
-fi
-if [ "${RLX_ENTRY:-generator}" = "bench" ]; then
-  exec python -m ludometer.cloud.bench --run "$RLX_RUN" --weights "$RLX_WEIGHTS" $RLX_EXTRA
-fi
-if [ "${RLX_ENTRY:-generator}" = "atlas" ]; then
-  mkdir -p /work/out
-  exec python -m ludometer.opening.atlas label --positions "/work/assets/$RLX_ASSET" \
-    --net "$RLX_RUN=hub:$RLX_RUN" --weights "$RLX_WEIGHTS" --device cuda --workers "$RLX_WORKERS" \
-    --upload "$RLX_SHARDS" --out "/work/out/atlas-$RLX_RUN-$RLX_TAG.npz" $RLX_EXTRA
-fi
-if [ "${RLX_ENTRY:-generator}" = "label" ]; then
-  exec python -m ludometer.cloud.label run --positions "/work/assets/$RLX_ASSET" --run "$RLX_RUN" \
-    --shards "$RLX_SHARDS" --weights "$RLX_WEIGHTS" --tag "$RLX_TAG" --workers "$RLX_WORKERS" $RLX_EXTRA
-fi
-exec python -m ludometer.cloud.generator --run "$RLX_RUN" --shards "$RLX_SHARDS" \
-  --weights "$RLX_WEIGHTS" --tag "$RLX_TAG" --workers "$RLX_WORKERS" --block "$RLX_BLOCK" $RLX_ENGINE_ARGS $RLX_EXTRA
+exec bash /work/tree/rlx_job.sh
 """
 
 
@@ -267,6 +229,7 @@ def launch(
             flavor=flavor,
             timeout=timeout,
             namespace=namespace,
+            name=LABEL,
             labels={"project": LABEL, "run": run},
         )
         row = {
@@ -448,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     l.add_argument("--dry-run", action="store_true")
     l.add_argument(
-        "--entry", default="generator", choices=["generator", "label", "bench", "atlas"]
+        "--entry", default="generator", choices=["generator", "label", "label_rs", "bench", "atlas"]
     )
     l.add_argument(
         "--asset",

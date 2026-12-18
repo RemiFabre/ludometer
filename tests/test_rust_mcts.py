@@ -383,3 +383,27 @@ def test_select_action_matches_python_sampling() -> None:
         assert got == want, temperature
     tree = rs.Tree({}, seed=1)
     assert tree.select_action(policy, 0.0) == int(np.argmax(policy))
+
+
+# ------------------------------------------- parent-relative first-play value
+@pytest.mark.parametrize("evaluator", [ScoreEvaluator(), SkewedEvaluator(), MarginEvaluator()])
+def test_fpu_parent_matches_python(evaluator) -> None:
+    """fpu_parent (KataGo's fpu reduction, 2026-12-18): both engines search alike."""
+    config = MCTSConfig(sims=96, chance_children=3, fpu_parent=True, fpu_reduction=0.2)
+    changed = 0
+    for seed in range(3):
+        for k, (py, rust) in enumerate(twin_positions(seed, 8)):
+            ref = MCTS(evaluator, config, seed=seed * 17 + k, add_noise=False)
+            tree = rs.Tree(
+                cfg_dict(config),
+                has_margin=getattr(evaluator, "has_margin", False),
+                seed=seed * 17 + k,
+                rng="python",
+            )
+            want = ref.search(py)
+            got = tree.search(rust, evaluator)
+            assert_same_result(got, want, f"seed {seed} pos {k}")
+            base = MCTS(evaluator, MCTSConfig(sims=96, chance_children=3), seed=seed * 17 + k, add_noise=False)
+            if base.search(py).visits != want.visits:
+                changed += 1
+    assert changed > 0  # the option does change the search

@@ -42,6 +42,10 @@ pub struct MctsConfig {
     pub dirichlet_eps: f64,
     pub chance_children: usize,
     pub fpu: f64,
+    /// KataGo-style first-play urgency: unvisited edges valued at the node's mean
+    /// value minus `fpu_reduction` (off by default; mirrors MCTSConfig).
+    pub fpu_parent: bool,
+    pub fpu_reduction: f64,
     pub tree_reuse: bool,
     pub decisive_eps: f64,
     pub decisive_min_visit_frac: f64,
@@ -60,6 +64,8 @@ impl Default for MctsConfig {
             dirichlet_eps: 0.25,
             chance_children: 4,
             fpu: 0.0,
+            fpu_parent: false,
+            fpu_reduction: 0.2,
             tree_reuse: false,
             decisive_eps: 0.03,
             decisive_min_visit_frac: 0.1,
@@ -552,7 +558,14 @@ impl Tree {
         let s = n.edge_start as usize;
         let e = s + n.n_legal as usize;
         let scale = self.config.c_puct * ((n.n_visits + 1) as f64).sqrt();
-        let fpu = self.config.fpu;
+        let mut fpu = self.config.fpu;
+        if self.config.fpu_parent && n.n_visits != 0 {
+            let mut total = 0.0f64;
+            for i in s..e {
+                total += self.wins[i];
+            }
+            fpu = total / n.n_visits as f64 - self.config.fpu_reduction;
+        }
         let mut best = -1e30f64;
         let mut best_i = 0usize;
         for i in s..e {

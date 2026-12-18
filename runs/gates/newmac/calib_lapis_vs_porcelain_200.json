@@ -1,0 +1,33 @@
+{
+  "agents": {
+    "lapis": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt?think=1.0",
+    "porcelain": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-000000.pt?think=1.0"
+  },
+  "games": 200,
+  "matches": [
+    {
+      "a": "lapis",
+      "b": "porcelain",
+      "n_games": 200,
+      "wins": 133,
+      "draws": 5,
+      "losses": 62,
+      "win_rate": 0.6775,
+      "mean_score_diff": 3.015,
+      "mean_score_a": 43.495,
+      "mean_score_b": 40.48,
+      "mean_moves": 54.125,
+      "base_seed": 21261218,
+      "truncated": 0
+    }
+  ],
+  "elo": {
+    "lapis": 64.30001310151901,
+    "porcelain": -64.30001310151901
+  },
+  "elo_err": {
+    "lapis": 707106.7704839461,
+    "porcelain": 707106.7704839462
+  },
+  "anchors": {}
+}

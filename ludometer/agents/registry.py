@@ -244,11 +244,20 @@ def load_agent(spec: str, seed: int | None = None):
         path, _, query = rest.partition("?")
         if not path:
             raise ValueError("mcts spec needs a checkpoint path: mcts:<path>?sims=<n>")
+        # ``fpu=parent`` (2026-12-18): the search values untried moves at the node's
+        # mean minus 0.2 (MCTSConfig.fpu_parent) instead of the constant 0.
+        parts = [q for q in query.split("&") if q]
+        fpu_parent = "fpu=parent" in parts
+        query = "&".join(q for q in parts if q != "fpu=parent")
         sims, think, engine = _parse_options_engine(query, DEFAULT_SIMS)
         from ludometer.train.mcts_agent import MCTSAgent  # lazy: needs torch
 
         extra = {} if engine is None else {"engine": engine}
         agent = MCTSAgent.from_checkpoint(path, sims=sims, seed=seed, **extra)
+        if fpu_parent:
+            from dataclasses import replace as _replace
+
+            agent.mcts.config = _replace(agent.mcts.config, fpu_parent=True)
         agent.set_time_budget(think)
         agent.spec_info = {
             "kind": "mcts",

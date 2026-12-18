@@ -4,6 +4,26 @@ Running log of decisions, findings and things you should know. Newest entries on
 
 ---
 
+## 2026-12-18 — Training on the new Mac: the September "disagreement" fine-tune does nothing on Lapis Lazuli
+
+Setting (new Mac, M5 Max): the gate is played at 2,200 simulations per move with the Rust tree,
+the laptop's measured count for 1 second of Porcelain's search under load (2,400 quiet). Same
+body (W160) on both sides, so equal simulations are equal wall-clock. Calibration on the new Mac:
+Lapis Lazuli vs Porcelain at think=1.0, 200 games, 133-5-62 (+129 ± 26), in line with
+September's +109 ± 21 on the laptop.
+
+**Negative result.** September's E3 fine-tune (4,000 steps on the 11,889 round-1 positions where
+the search disagreed with the expert, +28 ± 13 when applied to Porcelain) applied to Lapis Lazuli:
+94-6-100 against Lapis Lazuli over 200 games at 2,200 simulations (48.5%, about −10 ± 25). Lapis
+Lazuli's self-play polish already took what that set had to give. Not pursued.
+
+**Running** (cloud spend counted from 2026-12-18 against $50; ledger `runs/cloud/ledger.jsonl`):
+`rlx_c1` (Lapis Lazuli, fresh cosine schedule from lr 1e-4, Sept settings), `rlx_c2` (same with the
+parent-relative first-play value in self-play, `fpu_parent`), `rlx_b3` (19.5M big teacher, 800
+simulations, `fpu_parent`, 2 L40S). New tools: `ludometer/train/mixtrain.py` (supervised training
+on a weighted mix of corpora), `ludometer/cloud/label_rs.py` (Rust-tree labelling of the expert
+positions, about 55,000 evaluations per second on the M5 Max), `fpu=parent` in agent specs.
+
 ## 2026-09-06 — Opening task force: the experts do not out-plan the net where it can be measured; the net's confidence is what was wrong
 
 The study Rémi asked for (`docs/STRATEGY_TASKFORCE.md`) is done through E4; the full report with

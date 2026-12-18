@@ -239,6 +239,13 @@ class MCTSConfig:
     # so a config says which one it means (see the module docstring).
     chance_backup: str = "mean"
     fpu: float = 0.0  # Q assumed for an unvisited edge (parent's frame)
+    # First-play urgency relative to the node (KataGo's "fpu reduction"): with
+    # fpu_parent on, an unvisited edge is valued at the node's own mean value
+    # minus fpu_reduction instead of the constant `fpu`. Off by default, so every
+    # existing run, test and bot searches exactly as before. Measured by the ideas
+    # study on 2026-12-18: +139 Elo at 600 sims, same net (Porcelain vs Porcelain).
+    fpu_parent: bool = False
+    fpu_reduction: float = 0.2
     tree_reuse: bool = False  # keep the chosen child's subtree between moves
     # Decisive play (margin-head nets only; see the module docstring). A child is
     # a candidate if it has at least `decisive_min_visit_frac` of the best child's
@@ -266,6 +273,8 @@ class MCTSConfig:
             "chance_children",
             "chance_backup",
             "fpu",
+            "fpu_parent",
+            "fpu_reduction",
             "tree_reuse",
             "decisive_eps",
             "decisive_min_visit_frac",
@@ -884,6 +893,8 @@ class MCTS:
         wins = node.wins
         scale = cfg.c_puct * math.sqrt(node.n_visits + 1)
         fpu = cfg.fpu
+        if cfg.fpu_parent and node.n_visits:
+            fpu = sum(wins) / node.n_visits - cfg.fpu_reduction
         best = -1e30
         best_i = 0
         for i, n in enumerate(visits):

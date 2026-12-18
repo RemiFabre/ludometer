@@ -50,6 +50,9 @@ def build_bundle(out_dir: Path | None = None) -> tuple[Path, str]:
             p = root / rel
             if p.is_file():
                 tar.add(p, arcname=rel)
+        # The job entry at the top of the tree: the job's visible command only runs
+        # `bash /work/tree/rlx_job.sh` (fleet.BOOTSTRAP), so it names nothing.
+        tar.add(root / "ludometer" / "cloud" / "job.sh", arcname="rlx_job.sh")
     return path, sha
 
 

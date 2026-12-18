@@ -166,6 +166,8 @@ class TrainConfig:
     dirichlet_eps: float = 0.25
     chance_children: int = 4
     chance_backup: str = "mean"  # how a stochastic edge combines its draws
+    fpu_parent: bool = False  # unvisited edge = node mean - fpu_reduction (MCTSConfig)
+    fpu_reduction: float = 0.2
     tree_reuse: bool = False
     # Playout-cap randomization: {"full_sims": .., "cheap_sims": .., "full_prob": ..}
     # Empty (the default, and every pre-run6 config) runs `sims` on every move.
@@ -347,6 +349,8 @@ class TrainConfig:
                 dirichlet_eps=self.dirichlet_eps,
                 chance_children=self.chance_children,
                 chance_backup=self.chance_backup,
+                fpu_parent=self.fpu_parent,
+                fpu_reduction=self.fpu_reduction,
                 tree_reuse=self.tree_reuse,
                 decisive_eps=self.decisive_eps,
                 decisive_min_visit_frac=self.decisive_min_visit_frac,
