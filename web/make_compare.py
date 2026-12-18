@@ -4,11 +4,21 @@
 This is the page NEXT_GAMES.md §4 specifies, and it enforces that section's
 rules by construction:
 
-* **Elo is never drawn on a shared axis across games** — absolute curves are
-  small multiples, one panel per game, each on its own scale.
-* **The headline is the normalised shape**: fraction of the run's own range
-  (0 = its games-0 rating, 1 = its best checkpoint) against fraction of its
-  budget, with the slope-half point marked per run.
+* **The headline is every run's absolute Elo on one shared axis** (Rémi's
+  call, Aug 2026): each game stays anchored to its own ladder (random = 0), so
+  a curve's height reads as how far above random play the game let the same
+  learner climb. Units are per game (match scoring stretches Uno, luck
+  compresses gaps), so the captions call heights indicative. The coarse order
+  is the robust part: Azul on top, Uno and tic-tac-toe at the bottom, whether
+  measured above random or as Elo gained from the untrained start; the middle
+  three reorder within their error bars.
+* **Every run is rated by the same post-hoc round-robin** (``rerate.json``:
+  checkpoints and the scripted baselines all play each other, random pinned at
+  0). The trainer's running ladder (elo.jsonl) drifts upward with training
+  (Azul run1: 2,001 on it, 1,452 on the round-robin), so it is only the
+  fallback for runs without a rerate. The per-game panels and the normalised shape (0 = the
+  run's first rating, 1 = its best, against fraction of its budget, with the
+  slope-half point) stay below as the within-game view.
 * **The x axis is decisions**; games ride along in every hover and in the
   table. For runs whose elo.jsonl predates the native ``decisions`` field the
   conversion is a measured per-run constant (see RUN_REFS), which makes the
@@ -142,14 +152,15 @@ class Curve:
         return CONTEXT if self.ref.context else GAME_COLOR[self.ref.game]
 
 
-def _rerate_points(run_dir: Path, rows: list) -> list | None:
+def _rerate_points(run_dir: Path, rows: list, per_game: float) -> list | None:
     """A self-consistent post-hoc ladder, if the run has one (rerate.json).
 
     The trainer's own Elo pass can saturate: when a net beats every anchor
     (c4_1 hits 1.00 vs random by game 4096) the fit diverges and each frozen
     checkpoint carries the inflated number forward. A round-robin where the
     checkpoints bound each other (ludometer.eval.gauntlet --json) replaces it.
-    Labels are g<games>; decisions come from the run's own elo.jsonl mapping.
+    Labels are g<games>; decisions come from the run's own elo.jsonl mapping,
+    or the run's measured decisions-per-game constant for logs that predate it.
     """
     data = dash.read_json(run_dir / "rerate.json")
     ratings = data.get("elo") or {}
@@ -167,7 +178,7 @@ def _rerate_points(run_dir: Path, rows: list) -> list | None:
         if not label.startswith("g") or not label[1:].isdigit():
             continue
         games = int(label[1:])
-        decisions = dec_by_games.get(games, games * 1.0)
+        decisions = dec_by_games.get(games, games * per_game)
         points.append(
             (
                 games,
@@ -186,7 +197,7 @@ def load_curves() -> list[Curve]:
     for ref in RUN_REFS:
         run_dir = REPO / "runs" / ref.name
         rows, _ = dash.read_jsonl(run_dir / "elo.jsonl")
-        points = _rerate_points(run_dir, rows)
+        points = _rerate_points(run_dir, rows, ref.decisions_per_game)
         if points is None:
             points = []
             for row in rows:
