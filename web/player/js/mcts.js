@@ -118,6 +118,7 @@ class Node {
     this.children = null; // Node | Map<string, Node> | null, per edge
     this.expanded = false;
     this.pending = false; // already queued for evaluation in the current batch
+    this.inFlight = 0; // descents through this node whose leaf is not evaluated yet
     this.nVisits = 0;
     this.terminalV0 = state.isTerminal ? state.outcome() || 0 : 0;
     // The margin of a finished game is the real score gap, in player 0's frame,
@@ -343,10 +344,14 @@ export class MCTS {
     const wins = node.wins;
     const scale = cPuct * Math.sqrt(node.nVisits + 1);
     let fpu = this.config.fpu;
-    if (fpuParent && node.nVisits) {
+    // The node's mean over FINISHED simulations only: a batch in flight has
+    // already counted its visits and laid its virtual losses on `wins`, and a
+    // mean that included them would sink with every pending descent.
+    const finished = node.nVisits - node.inFlight;
+    if (fpuParent && finished > 0) {
       let total = 0;
       for (let i = 0; i < wins.length; i++) total += wins[i];
-      fpu = total / node.nVisits - fpuReduction;
+      fpu = (total + this.config.virtualLoss * node.inFlight) / finished - fpuReduction;
     }
     let best = -1e30;
     let bestI = 0;
@@ -482,6 +487,7 @@ export class MCTS {
       node.visits[index] += 1;
       node.nVisits += 1;
       node.wins[index] -= vl;
+      node.inFlight += 1;
       path.push([node, index]);
       node = this._child(node, index);
     }
@@ -495,6 +501,7 @@ export class MCTS {
       const index = path[k][1];
       const sign = parent.player === 0 ? 1 : -1;
       parent.wins[index] += vl + sign * v0;
+      parent.inFlight -= 1;
       if (parent.margins) parent.margins[index] += sign * m0;
     }
   }
