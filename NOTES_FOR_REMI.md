@@ -4,6 +4,28 @@ Running log of decisions, findings and things you should know. Newest entries on
 
 ---
 
+## 2026-12-18 (night) — Ultramarine candidate: +244 over Porcelain at 1 s a move in the browser
+
+`rlx_c2` extended from 150,000 to 300,000 games: ckpt-300000 vs ckpt-150000, both `fpu_parent`,
+211-8-181 over 400 games (+26 ± 17). Final gate in the browser's own search (wasm, batch 16,
+think 1.0 per side, run by the ideas study): ckpt-300000 with `fpu_parent` + tree reuse against
+Porcelain's original search, **241-6-57 over 304 games on 152 paired seeds, +244 ± 25, about
+2,808**. The new side got ~166,800 simulations per game against ~139,300 (a kept root fills full
+batches from the first pass). Rust at 2,200 simulations had given +282 ± 27 for ckpt-150000; the
+browser stack gives a little less, as it did for `fpu_parent` alone.
+
+Prepared, not deployed: local branch `ultramarine-prep` (worktree `~/ludometer-ultramarine`), bot
+`ultramarine`, `not_default`, search block `fpu_parent`, `fpu_reduction` 0.2, `tree_reuse`;
+pondering is one more key, Remi's call.
+
+Negative or flat on the final net: fine-tuning on the 1.1M searched expert positions (−5 ± 25 over
+200), 2,048-simulation self-play from Lapis Lazuli at 98,304 games (−12 ± 25 vs ckpt-150000),
+chance_children 8 in the browser (−51 ± 25), c_puct 1.0 (−7 in both engines). Averaging the last
+five checkpoints: +33 ± 25 over 200, being extended.
+
+Method note: a gauntlet deals game k from seed + k // 2, so two cloud halves with seeds one apart
+replayed mostly the same deals; `cloud_gate.py` now refuses overlapping seeds for the same pair.
+
 ## 2026-12-18 (evening) — A better net: self-play with the better search, +282 over Porcelain
 
 `rlx_c2`: Lapis Lazuli's net restarted on a fresh cosine schedule (lr 1e-4 to 1e-5 over 150,000

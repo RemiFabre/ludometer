@@ -1,0 +1,33 @@
+{
+  "agents": {
+    "c2_197104": "mcts:runs/rlx_c2/checkpoints/ckpt-197104.pt?sims=2200&engine=rust&fpu=parent",
+    "c2_150000": "mcts:runs/rlx_c2/checkpoints/ckpt-150000.pt?sims=2200&engine=rust&fpu=parent"
+  },
+  "games": 200,
+  "matches": [
+    {
+      "a": "c2_197104",
+      "b": "c2_150000",
+      "n_games": 200,
+      "wins": 105,
+      "draws": 8,
+      "losses": 87,
+      "win_rate": 0.545,
+      "mean_score_diff": 0.255,
+      "mean_score_a": 42.795,
+      "mean_score_b": 42.54,
+      "mean_moves": 54.29,
+      "base_seed": 1240001,
+      "truncated": 0
+    }
+  ],
+  "elo": {
+    "c2_150000": -15.637714502789441,
+    "c2_197104": 15.637714502789441
+  },
+  "elo_err": {
+    "c2_150000": 707106.7574802059,
+    "c2_197104": 707106.757480206
+  },
+  "anchors": {}
+}
