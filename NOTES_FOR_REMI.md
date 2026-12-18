@@ -4,6 +4,31 @@ Running log of decisions, findings and things you should know. Newest entries on
 
 ---
 
+## 2026-12-18 (evening) — A better net: self-play with the better search, +282 over Porcelain
+
+`rlx_c2`: Lapis Lazuli's net restarted on a fresh cosine schedule (lr 1e-4 to 1e-5 over 150,000
+games, 1,024 simulations, cloud L4 generators), its self-play searching with `fpu_parent`. At
+150,000 games, playing with `fpu_parent`: **246-9-45 against Porcelain (original search) over 300
+games, +282 ± 27**; 172-9-119 against Lapis Lazuli with `fpu_parent` (+62 ± 20). The same restart
+without `fpu_parent` in self-play (`rlx_c1`) was level with Lapis Lazuli at 49,152 games (47-5-48):
+the targets of the better search are what moved the net, not the learning-rate restart.
+
+Negative or flat: Lapis Lazuli fine-tuned on the raw expert moves (555,352 rows, moves only),
+90-13-97 vs Lapis Lazuli; the September disagreement fine-tune on Lapis Lazuli, 94-6-100. The
+1.1 million expert positions searched 4,096 times each by Lapis Lazuli + `fpu_parent` (8 cloud L4,
+about an hour, `ludometer/cloud/label_rs.py`): the new net fine-tuned on them 3:1 with its own
+games, 152-16-132 against itself (+23 ± 20), not conclusive yet.
+
+Search settings (Lapis Lazuli's net both sides, `fpu_parent` both, 2,200 simulations, 200 games
+each on cloud CPU jobs): c_puct 1.4 is near optimal (1.0 gave +45 then −7 on 300 fresh games; 0.7
+−35, 1.8 −17, 2.4 −31); chance_children 8 or 16 about +20 (2: −42); fpu_reduction 0.1 −21, 0.35 and
+0.5 flat; decisive_eps flat; doubling the simulations +44 (down) to +87 (up). `fpu_parent` itself,
+Lapis vs Lapis: +92 ± 25. The big teacher (19.5M, `rlx_b3`) at 65,536 games was level with Lapis
+Lazuli at 800 simulations each.
+
+Infra: a DNS outage at 15:26 killed the three learners (hub ConnectError) while their cloud
+generators kept playing; a watchdog now restarts a failed learner.
+
 ## 2026-12-18 — A better first-play value in the search: +216 over Porcelain with Lapis Lazuli's net
 
 The search used to value a move it has not tried yet at 0 (an even position). The ideas study

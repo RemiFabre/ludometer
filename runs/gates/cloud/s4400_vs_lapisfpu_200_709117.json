@@ -1,0 +1,41 @@
+{
+ "agents": {
+  "c": "mcts:/work/assets/gate/92ec3266.pt?sims=4400&engine=rust&fpu=parent",
+  "o": "mcts:/work/assets/gate/92ec3266.pt?sims=2200&engine=rust&fpu=parent"
+ },
+ "games": 200,
+ "matches": [
+  {
+   "a": "c",
+   "b": "o",
+   "n_games": 200,
+   "wins": 119,
+   "draws": 11,
+   "losses": 70,
+   "win_rate": 0.6225,
+   "mean_score_diff": 2.035,
+   "mean_score_a": 45.64,
+   "mean_score_b": 43.605,
+   "mean_moves": 55.1,
+   "base_seed": 1140001,
+   "truncated": 0
+  }
+ ],
+ "elo": {
+  "c": 43.33158342421697,
+  "o": -43.33158342421697
+ },
+ "elo_err": {
+  "c": 707106.7825992772,
+  "o": 707106.7825992772
+ },
+ "anchors": {},
+ "labels": {
+  "c": "s4400",
+  "o": "lapisfpu",
+  "cand": "runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt",
+  "opp": "runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt",
+  "copts": "sims=4400&engine=rust&fpu=parent",
+  "oopts": "sims=2200&engine=rust&fpu=parent"
+ }
+}

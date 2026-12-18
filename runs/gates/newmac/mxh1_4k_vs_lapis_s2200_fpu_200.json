@@ -1,0 +1,33 @@
+{
+  "agents": {
+    "mxh1_4k": "mcts:runs/mx_h1/checkpoints/ckpt-004000.pt?sims=2200&engine=rust&fpu=parent",
+    "lapis": "mcts:runs/porc_w-p0905-2038/checkpoints/ckpt-096768.pt?sims=2200&engine=rust&fpu=parent"
+  },
+  "games": 200,
+  "matches": [
+    {
+      "a": "mxh1_4k",
+      "b": "lapis",
+      "n_games": 200,
+      "wins": 90,
+      "draws": 13,
+      "losses": 97,
+      "win_rate": 0.4825,
+      "mean_score_diff": 0.82,
+      "mean_score_a": 43.205,
+      "mean_score_b": 42.385,
+      "mean_moves": 54.33,
+      "base_seed": 1111218,
+      "truncated": 0
+    }
+  ],
+  "elo": {
+    "lapis": 6.06742633863624,
+    "mxh1_4k": -6.06742633863624
+  },
+  "elo_err": {
+    "lapis": 707106.7798494968,
+    "mxh1_4k": 707106.7798494968
+  },
+  "anchors": {}
+}
