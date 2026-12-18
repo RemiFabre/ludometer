@@ -111,6 +111,10 @@ pub struct Node {
     pub n_legal: u16,
     /// During a gather: index of this node's `LeafRequest`, or `NONE`.
     pending: u32,
+    /// Descents through this node still waiting for their leaf (within-tree batching):
+    /// their virtual losses are in `wins`, so the parent-relative first-play value
+    /// leaves them out. Always 0 at batch 1.
+    in_flight: u32,
 }
 
 /// One position waiting for the net, plus the descents that stopped there.
@@ -476,6 +480,7 @@ impl Tree {
             edge_start,
             n_legal: n as u16,
             pending: NONE,
+            in_flight: 0,
         });
         (self.nodes.len() - 1) as u32
     }
@@ -559,12 +564,13 @@ impl Tree {
         let e = s + n.n_legal as usize;
         let scale = self.config.c_puct * ((n.n_visits + 1) as f64).sqrt();
         let mut fpu = self.config.fpu;
-        if self.config.fpu_parent && n.n_visits != 0 {
-            let mut total = 0.0f64;
+        if self.config.fpu_parent && n.n_visits > n.in_flight {
+            // the node's mean over finished simulations: pending virtual losses taken out
+            let mut total = self.config.virtual_loss * n.in_flight as f64;
             for i in s..e {
                 total += self.wins[i];
             }
-            fpu = total / n.n_visits as f64 - self.config.fpu_reduction;
+            fpu = total / (n.n_visits - n.in_flight) as f64 - self.config.fpu_reduction;
         }
         let mut best = -1e30f64;
         let mut best_i = 0usize;
@@ -953,6 +959,7 @@ impl Tree {
                 let i = p.edge_start as usize + index;
                 self.visits[i] += 1;
                 p.n_visits += 1;
+                p.in_flight += 1;
                 self.wins[i] -= vl;
             }
             self.path_scratch.push((node, index as u32));
@@ -973,7 +980,8 @@ impl Tree {
         let (start, len) = (path.0 as usize, path.1 as usize);
         for k in start..start + len {
             let (parent, index) = self.path_pool[k];
-            let p = &self.nodes[parent as usize];
+            let p = &mut self.nodes[parent as usize];
+            p.in_flight -= 1;
             let i = p.edge_start as usize + index as usize;
             let flip = if p.player == 0 { 1.0 } else { -1.0 };
             self.wins[i] += vl + v0 * flip;

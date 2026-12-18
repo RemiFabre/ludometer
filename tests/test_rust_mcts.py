@@ -203,9 +203,10 @@ def drive_rust(tree: rs.Tree, state, evaluator, max_leaves: int = 0) -> dict:
     return tree.finish_search()
 
 
+@pytest.mark.parametrize("fpu", [False, True])
 @pytest.mark.parametrize("reuse", [False, True])
 @pytest.mark.parametrize("batch", [1, 4])
-def test_leaf_protocol_matches_python_pumped_search(reuse: bool, batch: int) -> None:
+def test_leaf_protocol_matches_python_pumped_search(reuse: bool, batch: int, fpu: bool) -> None:
     evaluator = MarginEvaluator()
     config = MCTSConfig(
         sims=120,
@@ -213,6 +214,7 @@ def test_leaf_protocol_matches_python_pumped_search(reuse: bool, batch: int) -> 
         search_batch=batch,
         search_batch_ramp=4,
         virtual_loss=1.0,
+        fpu_parent=fpu,  # with batch > 1: the in-flight correction, alike in both
     )
     py = AzulState.new_game(5)
     rust = rs.State.new_game(5, rng="python")

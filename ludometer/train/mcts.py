@@ -309,6 +309,7 @@ class Node:
     __slots__ = (
         "children",
         "expanded",
+        "in_flight",
         "legal",
         "margins",
         "n_visits",
@@ -332,6 +333,9 @@ class Node:
         self.children: list[Any] = []  # Node | dict[bytes, Node] | None
         self.expanded = False
         self.n_visits = 0
+        # descents through this node still waiting for their leaf (batched search):
+        # their virtual losses are in `wins`; always 0 at search_batch 1
+        self.in_flight = 0
         self.terminal_v0 = 0.0
         self.terminal_m0 = 0.0
         if state.is_terminal:
@@ -825,6 +829,7 @@ class MCTS:
             # it one at a time.
             node.visits[index] += 1
             node.n_visits += 1
+            node.in_flight += 1
             node.wins[index] -= vl
             path.append((node, index))
             node = self._child(node, index)
@@ -834,6 +839,7 @@ class MCTS:
         vl = self.config.virtual_loss
         margin = self.has_margin
         for parent, index in path:
+            parent.in_flight -= 1
             flip = 1.0 if parent.player == 0 else -1.0
             parent.wins[index] += vl + v0 * flip
             if margin:
@@ -893,8 +899,10 @@ class MCTS:
         wins = node.wins
         scale = cfg.c_puct * math.sqrt(node.n_visits + 1)
         fpu = cfg.fpu
-        if cfg.fpu_parent and node.n_visits:
-            fpu = sum(wins) / node.n_visits - cfg.fpu_reduction
+        if cfg.fpu_parent and node.n_visits > node.in_flight:
+            # the node's mean over finished simulations (pending virtual losses out)
+            done = node.n_visits - node.in_flight
+            fpu = (sum(wins) + cfg.virtual_loss * node.in_flight) / done - cfg.fpu_reduction
         best = -1e30
         best_i = 0
         for i, n in enumerate(visits):
