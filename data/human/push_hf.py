@@ -14,12 +14,51 @@ Run by data/human/continuous_runner.sh after each pass; safe to run by hand.
 from __future__ import annotations
 
 import json
+import tarfile
+from collections import defaultdict
 from pathlib import Path
 
 from huggingface_hub import HfApi
 
 REPO = "RemiFabre/azul-elite-replays"
 HERE = Path(__file__).resolve().parent
+# Monthly tarballs of raw/ (2026-12-18): HF refuses a directory over 10,000
+# files, so loose raw/ uploads failed from ~10k games (late Oct) to 19.8k. The
+# first 10k loose files stay on HF; the tarballs are the complete copy. A month
+# that is over never changes, so its tarball's hash is stable and costs nothing.
+ARCHIVES = HERE.parent / "human_raw_archives"
+
+
+def build_month_archives() -> list[str]:
+    month: dict[str, str] = {}
+    for line in (HERE / "fetch.jsonl").read_text().splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("status") == "downloaded" and r.get("table"):
+            month[str(r["table"])] = str(r.get("at", ""))[:7] or "unknown"
+    groups: dict[str, list[Path]] = defaultdict(list)
+    for f in sorted((HERE / "raw").iterdir()):
+        groups[month.get(f.name.split(".")[0], "unknown")].append(f)
+    ARCHIVES.mkdir(exist_ok=True)
+    built = []
+    for m, files in sorted(groups.items()):
+        tar, manifest = ARCHIVES / f"raw-{m}.tar", ARCHIVES / f"raw-{m}.txt"
+        names = "\n".join(f.name for f in files) + "\n"
+        if tar.exists() and manifest.exists() and manifest.read_text() == names:
+            continue
+        tmp = tar.with_suffix(".tar.tmp")
+        with tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as t:
+            for f in files:
+                info = tarfile.TarInfo(f"raw/{f.name}")
+                info.size, info.mtime, info.mode = f.stat().st_size, 0, 0o644
+                with f.open("rb") as fh:
+                    t.addfile(info, fh)
+        tmp.replace(tar)
+        manifest.write_text(names)
+        built.append(f"{m}: {len(files)}")
+    return built
 
 
 def main() -> int:
@@ -31,12 +70,23 @@ def main() -> int:
         pass
     api = HfApi()
     api.create_repo(REPO, repo_type="dataset", private=True, exist_ok=True)
+    built = build_month_archives()
+    arch = api.upload_folder(
+        folder_path=str(ARCHIVES),
+        path_in_repo="raw-archives",
+        repo_id=REPO,
+        repo_type="dataset",
+        commit_message=f"raw replays as monthly tarballs ({downloads} games; rebuilt {built or 'none'})",
+        allow_patterns=["raw-*.tar", "raw-*.txt"],
+    )
+    print(f"pushed raw-archives -> {REPO}: {arch.commit_url if arch else 'no change'}")
     info = api.upload_folder(
         folder_path=str(HERE),
         repo_id=REPO,
         repo_type="dataset",
         commit_message=f"harvest sync: {downloads} games downloaded",
         ignore_patterns=[
+            "raw/*",  # in raw-archives/ as monthly tarballs (10k-files limit)
             "*.tmp",
             "__pycache__/*",
             "*.lock",
