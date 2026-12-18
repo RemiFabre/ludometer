@@ -21,7 +21,7 @@ pondering is one more key, Remi's call.
 Negative or flat on the final net: fine-tuning on the 1.1M searched expert positions (−5 ± 25 over
 200), 2,048-simulation self-play from Lapis Lazuli at 98,304 games (−12 ± 25 vs ckpt-150000),
 chance_children 8 in the browser (−51 ± 25), c_puct 1.0 (−7 in both engines). Averaging the last
-five checkpoints: +33 ± 25 over 200, being extended.
+five checkpoints: 482-58-460 over 1,000 games (+8 ± 11; +33 after the first 200), flat.
 
 Method note: a gauntlet deals game k from seed + k // 2, so two cloud halves with seeds one apart
 replayed mostly the same deals; `cloud_gate.py` now refuses overlapping seeds for the same pair.
