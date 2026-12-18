@@ -84,6 +84,10 @@ function searchOptions(block) {
     if (typeof block.fpu_reduction === "number" && block.fpu_reduction >= 0) {
       out.fpuReduction = block.fpu_reduction;
     }
+    if (typeof block.c_puct === "number" && block.c_puct > 0) out.cPuct = block.c_puct;
+    if (Number.isInteger(block.chance_children) && block.chance_children >= 1) {
+      out.chanceChildren = block.chance_children;
+    }
   }
   return out;
 }

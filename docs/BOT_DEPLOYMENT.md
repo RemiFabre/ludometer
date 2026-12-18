@@ -74,7 +74,8 @@ it in the same spirit and record the extension here and in bots.json.
    A bot may carry its own search rules in an optional block,
    `"search": {"fpu_parent": true, "fpu_reduction": 0.2, "tree_reuse": true}` (read by
    `js/worker.js`, applied to that bot's searches only, including when it is
-   the adviser). Search improvements ship this way, inside a new bot: an
+   the adviser; optional `"c_puct"` and `"chance_children"` override the
+   defaults 1.4 and 4 the same way). Search improvements ship this way, inside a new bot: an
    existing bot's entry is never given the block, so it keeps the search it
    was gated with (decided 2026-12-18). Gate the new bot with the same
    rules it will ship with (`fpu_parent` in the Python/Rust agents).
