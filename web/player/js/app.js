@@ -227,7 +227,7 @@ const nav = createHistory(ui.nav, {
 const COACH_THINK_S = 2;
 const COACH_MAX_THINK_S = 3;
 const coachLegend = () =>
-  "Coach mode rates your move with " + strongestBot().name + "'s search (our strongest " +
+  "Coach mode rates your move with " + strongestBot().name + "'s search (the advice " +
   "net, whoever you play against): 0.00 = the move it would have played, −1 ≈ a whole " +
   "win thrown away. The coach reads the position while you think, so the verdict " +
   "usually lands with your move.";
@@ -485,9 +485,11 @@ function describeModel() {
 }
 
 /* ---------------------------------------------------------------- the boards */
-/** The strongest entry in the roster: the one that gives advice. */
+/** The strongest entry in the roster: the default opponent and the one that gives
+ * advice. Entries marked "not_default" are listed like any other opponent but never
+ * take either role (a new bot shown beside the default, docs/BOT_DEPLOYMENT.md). */
 function strongestBot() {
-  const regular = bots.filter((b) => !b.experimental);
+  const regular = bots.filter((b) => !b.experimental && !b.not_default);
   return (regular.length ? regular : bots).reduce((a, b) =>
     ((b.meta && b.meta.elo) || 0) > ((a.meta && a.meta.elo) || 0) ? b : a
   );

@@ -37,14 +37,23 @@ commit.*
 
 The ladder is ceramics, from raw ground to precious glaze, weakest first:
 
-    Sand · Clay · Brick · Ochre · Charcoal · Ice · Cobalt · Porcelain
+    Sand · Clay · Brick · Ochre · Charcoal · Ice · Cobalt · Porcelain · Ultramarine
     (+ Lapis Lazuli, experimental, hidden behind the Settings switch)
 
 (Porcelain shipped 2026-09-05: run porc_w-p0905-2038, honest 2564, 229-0-71
 over 300 games vs Cobalt at matched think time.) Reserved for future
 STRONGER-than-current bots, in this order:
 
-    Ultramarine
+    (none left: extend the list before the next top bot)
+
+(Ultramarine, 2026-12-18: run rlx_c2/ckpt-300000, Lapis Lazuli's net trained on
+300,000 more self-play games searched with the parent-relative first-play value,
+with `"search": {"fpu_parent": true, "fpu_reduction": 0.2, "tree_reuse": true}`
+in its bots.json entry. Rust, 2,200 simulations, its 150,000-game checkpoint
+with that first-play rule against Porcelain: 246-9-45 over 300 games,
++282 ± 27; 300,000 vs 150,000: +7 ± 25 over 200. Final gate, in the browser's
+own search (wasm, batch 16) at think 1.0, against Porcelain's original search:
+241-6-57 over 304 games on 152 paired seeds, +244 ± 25, about 2,808.)
 
 (Also recorded in `web/player/model/bots.json` under
 `reserved_for_future_nets`, with suggested swatch colours.) Rules:
@@ -83,6 +92,9 @@ it in the same spirit and record the extension here and in bots.json.
    existing bot's entry is never given the block, so it keeps the search it
    was gated with (decided 2026-12-18). Gate the new bot with the same
    rules it will ship with (`fpu_parent` in the Python/Rust agents).
+   An entry may also carry `"not_default": true`: it is listed with the
+   regular opponents (no Settings switch) but never becomes the default
+   opponent or the adviser, which stay with the strongest unmarked bot.
    The page defaults to the strongest bot **by the `elo` field in each
    model_meta.json** automatically — publishing an inflated Elo would
    wrongly seize the default slot, which is why only gated numbers ship.
