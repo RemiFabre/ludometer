@@ -11,7 +11,7 @@ rules by construction:
   compresses gaps), so the captions call heights indicative. The coarse order
   is the robust part: Azul on top, Uno and tic-tac-toe at the bottom, whether
   measured above random or as Elo gained from the untrained start; the middle
-  three reorder within their error bars.
+  three change order with the measure (Uno+ starts high, at about 480).
 * **Every run is rated by the same post-hoc round-robin** (``rerate.json``:
   checkpoints and the scripted baselines all play each other, random pinned at
   0). The trainer's running ladder (elo.jsonl) drifts upward with training
