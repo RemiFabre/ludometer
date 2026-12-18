@@ -34,8 +34,8 @@ __all__ = ["BOOTSTRAP", "PRICES", "launch", "ledger_totals", "main"]
 
 LEDGER = Path("runs/cloud/ledger.jsonl")
 NAMESPACE = "pollen-robotics"
-# Sept 2026 spend $72.98 + a further $50 approved on 2026-12-18, counted from that day.
-CAP_USD = 122.9
+# Sept 2026 spend $72.98 + $100 approved for the 2026-12-18 training push (raised from $50 at 13:59).
+CAP_USD = 172.98
 IMAGE = "python:3.12-slim"
 LABEL = "rl-experiment"
 
