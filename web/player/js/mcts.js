@@ -58,6 +58,12 @@ export const DEFAULT_CONFIG = {
   cPuct: 1.4,
   chanceChildren: 4,
   fpu: 0.0, // Q assumed for an unvisited edge, in the parent's frame
+  /* `fpuParent: true` replaces the constant above by "this node's mean value so
+   * far minus fpuReduction" (KataGo's rule; `fpu_parent` / `fpu_reduction` in
+   * mcts.py). Off by default: every shipped bot keeps the search it was gated
+   * with until the switch is decided. Measurement: docs/IDEAS_2026-12.md. */
+  fpuParent: false,
+  fpuReduction: 0.2,
   /* Leaves gathered per forward pass. 1 is the original one-at-a-time search;
    * the worker raises it to what the active backend actually likes (measured:
    * 16 for WASM, 64 for WebGPU). This is a *ceiling* — see `batchRamp`. */
@@ -331,11 +337,17 @@ export class MCTS {
   }
 
   _select(node) {
-    const { cPuct, fpu } = this.config;
+    const { cPuct, fpuParent, fpuReduction } = this.config;
     const priors = node.priors;
     const visits = node.visits;
     const wins = node.wins;
     const scale = cPuct * Math.sqrt(node.nVisits + 1);
+    let fpu = this.config.fpu;
+    if (fpuParent && node.nVisits) {
+      let total = 0;
+      for (let i = 0; i < wins.length; i++) total += wins[i];
+      fpu = total / node.nVisits - fpuReduction;
+    }
     let best = -1e30;
     let bestI = 0;
     for (let i = 0; i < visits.length; i++) {
