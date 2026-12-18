@@ -67,7 +67,16 @@ function serve(root) {
       return;
     }
     try {
-      const body = await readFile(file);
+      let body = await readFile(file);
+      // TEST_SEARCH_BLOCK='{"fpu_parent":true,...}' gives every bot that search
+      // block for this run, so the per-bot rules are exercised without editing
+      // the shipped bots.json
+      if (process.env.TEST_SEARCH_BLOCK && path.endsWith("/model/bots.json")) {
+        const list = JSON.parse(body.toString("utf8"));
+        const block = JSON.parse(process.env.TEST_SEARCH_BLOCK);
+        for (const b of Array.isArray(list) ? list : list.bots) b.search = block;
+        body = Buffer.from(JSON.stringify(list));
+      }
       res.writeHead(200, {
         "content-type": MIME[extname(file)] || "application/octet-stream",
         "content-length": body.length,
@@ -378,6 +387,17 @@ async function main() {
       Math.max(60000, BUDGET * 8000)
     );
     console.log("AI:", note);
+    if (process.env.TEST_SEARCH_BLOCK) {
+      // a bot that thinks on the person's time is doing so now; let it, then
+      // ask for a hint (which must stop it at once) and read what it did
+      await new Promise((r) => setTimeout(r, 1500));
+      const before = await page.eval("return window.faiencePonder.runs;");
+      const t0 = Date.now();
+      await page.eval('document.getElementById("hint").click(); return true;');
+      const totals = await until("the pondering to yield", () =>
+        page.eval("const p = window.faiencePonder; return p.runs > " + before + " ? JSON.stringify(p) : null;"), 8000);
+      console.log("pondering:", totals, "yielded to the hint in", Date.now() - t0, "ms");
+    }
     const match = note.match(/searched ([\d,]+) positions in ([\d.]+)s/);
     let rate = null;
     if (match) {

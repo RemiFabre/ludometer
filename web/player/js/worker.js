@@ -81,6 +81,8 @@ function searchOptions(block) {
   if (block && typeof block === "object") {
     if (block.fpu_parent === true) out.fpuParent = true;
     if (block.tree_reuse === true) out.treeReuse = true;
+    // thinking on the person's time only makes sense on a tree that is kept
+    if (block.ponder === true && block.tree_reuse === true) out.ponder = true;
     if (typeof block.fpu_reduction === "number" && block.fpu_reduction >= 0) {
       out.fpuReduction = block.fpu_reduction;
     }
@@ -237,7 +239,8 @@ async function search(msg) {
 
   let mcts;
   if (botSearch.treeReuse) {
-    if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
+    const { ponder: _flag, ...rules } = botSearch;
+    if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...rules }, new Rng(rng.next()));
     mcts = botMcts;
   } else {
     mcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
@@ -270,6 +273,29 @@ async function search(msg) {
       rate: lastRate,
     },
   };
+}
+
+/**
+ * Pondering: grow the opponent's kept tree while the person is choosing.
+ *
+ * Only for a bot whose search block asks for it (`"ponder": true` with
+ * `"tree_reuse": true`). The search runs on the person's position with the
+ * bot's own rules; nothing is read out of it. When the person moves, the page
+ * cancels it and the bot's next search starts from the part of this tree that
+ * the move leads to (`_findKept`). Bounded by `budgetS`, so an idle tab stops.
+ */
+async function ponder(msg) {
+  if (!botSearch.ponder) return { ponder: { sims: 0 } };
+  const state = AzulState.fromSetup(msg.setup, new Rng(rng.next()));
+  if (state.isTerminal || state.legalActions().length < 2) return { ponder: { sims: 0 } };
+  const { ponder: _flag, ...rules } = botSearch;
+  if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...rules }, new Rng(rng.next()));
+  const gen = cancelGen;
+  const result = await botMcts.search(state, {
+    timeLimitS: msg.budgetS,
+    shouldStop: () => cancelGen !== gen,
+  });
+  return { ponder: { sims: result.sims, elapsedS: result.elapsedS, kept: botMcts.reusedVisits } };
 }
 
 /**
@@ -411,6 +437,7 @@ self.onmessage = async (event) => {
     else if (msg.type === "policy") payload = await policy(msg);
     else if (msg.type === "rate") payload = await rate(msg);
     else if (msg.type === "analyze") payload = await analyze(msg);
+    else if (msg.type === "ponder") payload = await ponder(msg);
     else throw new Error(`unknown message type ${msg.type}`);
     self.postMessage({ type: msg.type === "init" ? "ready" : "result", id: msg.id, ...payload });
   } catch (err) {

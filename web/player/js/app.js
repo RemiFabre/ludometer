@@ -288,8 +288,12 @@ worker.onerror = (event) => {
  * like. One request at a time, and `cancelSearches` (which bypasses the
  * queue on purpose) tells whatever is running to yield first. */
 let workerChain = Promise.resolve();
+let pondering = null; // {forSession, ply} while the opponent thinks on your time
 
 function ask(message, onProgress) {
+  // anything else the page wants from the worker outranks the opponent's
+  // thinking-ahead: stop it where it stands (the tree it grew is kept)
+  if (pondering && !pondering.done && message.type !== "ponder") cancelSearches();
   const send = () =>
     new Promise((resolve, reject) => {
       const id = nextId++;
@@ -605,6 +609,7 @@ function render() {
     }
   }
   startAnalysis(); // with coach mode on and your turn, the coach starts reading
+  startPonder(); // a bot that thinks on your time starts doing so
 }
 
 /** Draw one position and nothing else — a history frame, or a step in a turn. */
@@ -1266,6 +1271,37 @@ async function flushRatings() {
  * (you moved within a fraction of a second) falls back to the old post-move
  * rating, so the verdict is never worse than it used to be. */
 const ANALYSIS_MIN_SIMS = 400;
+
+/* Thinking on your time: a bot whose search block says `"ponder": true` keeps
+ * growing its tree while you choose (never with coach mode on: the coach has
+ * the worker then). Bounded, so a tab left open goes quiet. */
+const PONDER_PER_THINK = 5; // at most this many times the bot's own think time
+const PONDER_MAX_S = 10;
+const ponderTotals = { runs: 0, sims: 0, kept: 0 }; // read by the browser test
+window.faiencePonder = ponderTotals;
+
+function startPonder() {
+  const rules = bot && bot.search;
+  if (!rules || rules.ponder !== true || rules.tree_reuse !== true) return;
+  if (coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;
+  if (!(session.thinkTimeS > 0) || session.state.isTerminal) return;
+  if (pondering && pondering.forSession === session && pondering.ply === S.ply) return;
+  const job = { forSession: session, ply: S.ply };
+  pondering = job;
+  const budgetS = Math.min(PONDER_PER_THINK * session.thinkTimeS, PONDER_MAX_S);
+  ask({ type: "ponder", setup: session.state.toSetup(), budgetS })
+    .catch(() => null)
+    .then((reply) => {
+      if (reply && reply.ponder && reply.ponder.sims) {
+        ponderTotals.runs += 1;
+        ponderTotals.sims += reply.ponder.sims;
+        ponderTotals.kept += reply.ponder.kept || 0;
+      }
+      // keep the marker for this position (so it is not restarted on a redraw),
+      // but nothing is running any more
+      if (pondering === job) pondering = { ...job, done: true };
+    });
+}
 
 function startAnalysis() {
   if (!coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;
