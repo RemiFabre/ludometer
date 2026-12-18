@@ -4,6 +4,21 @@ Running log of decisions, findings and things you should know. Newest entries on
 
 ---
 
+## 2026-12-18 — A better first-play value in the search: +216 over Porcelain with Lapis Lazuli's net
+
+The search used to value a move it has not tried yet at 0 (an even position). The ideas study
+proposed KataGo's rule: the node's own mean value minus 0.2 (`fpu_parent`, MCTSConfig and the
+Rust tree; `fpu=parent` in agent specs). Lapis Lazuli's net with it, against Porcelain searching
+as it always has, 2,200 simulations a move (the laptop's 1-second count), Rust tree, batch 1:
+152-4-44 on a 200-game screen, then **232-4-64 on 300 fresh games (+220 ± 24); 384-8-108 over 500,
++216 ± 19**. Lapis Lazuli without it is +129 ± 26 here, so the rule alone is worth about +80 to +90
+at that depth (a direct match is queued). In the browser's search (batch 16 with virtual losses)
+the first version gained much less, because the pending virtual losses dragged the node mean down;
+counting finished simulations only restores it (the ideas study's mcts.js fix 07c5722, mirrored in
+Python and Rust in 428f9f1). Per Remi (2026-12-18), search improvements ship inside a new bot only:
+the bot entry carries `"search": {"fpu_parent": true}`; the old bots keep their search. A deploy as
+"Ultramarine" is prepared on a local branch, waiting for his go and the think=1.0 gate.
+
 ## 2026-12-18 — Training on the new Mac: the September "disagreement" fine-tune does nothing on Lapis Lazuli
 
 Setting (new Mac, M5 Max): the gate is played at 2,200 simulations per move with the Rust tree,

@@ -34,13 +34,15 @@ from ludometer.train.net import load_net, make_net, net_config_from_dict, save_c
 
 __all__ = ["main"]
 
-KEYS = ("states", "policies", "values", "margins", "margin_mask", "policy_mask", "search_values", "search_mask")
+KEYS = ("states", "policies", "values", "value_mask", "margins", "margin_mask", "policy_mask", "search_values", "search_mask")
 
 
 class Corpus:
     """One npz held in RAM; rows sampled uniformly; a fixed hold-out tail."""
 
-    def __init__(self, path: Path, weight: float, holdout: int, seed: int) -> None:
+    def __init__(
+        self, path: Path, weight: float, holdout: int, seed: int, policy_only: bool = False
+    ) -> None:
         self.path = path
         self.weight = weight
         with np.load(path) as d:
@@ -55,6 +57,11 @@ class Corpus:
         cols.setdefault("policy_mask", ones)
         cols.setdefault("search_values", np.zeros(n, dtype=np.float32))
         cols.setdefault("search_mask", np.zeros(n, dtype=np.float32))
+        # policy_only: the corpus teaches moves, not values (e.g. expert rows kept
+        # only for the experts' side, whose outcomes are mostly wins: a biased sample)
+        cols["value_mask"] = np.zeros(n, dtype=np.float32) if policy_only else ones
+        if policy_only:
+            cols["margin_mask"] = np.zeros(n, dtype=np.float32)
         self.cols = cols
         rng = np.random.default_rng(seed)
         perm = rng.permutation(n)
@@ -84,7 +91,8 @@ def losses(net, b: dict[str, np.ndarray], device, w_search: float):
     logp = torch.log_softmax(logits, dim=-1)
     pw = torch.from_numpy(b["policy_mask"]).to(device)
     loss_p = (-(tp * logp).sum(dim=1) * pw).sum() / pw.sum().clamp(min=1.0)
-    loss_v = torch.nn.functional.mse_loss(value, tv)
+    vw = torch.from_numpy(b["value_mask"]).to(device)
+    loss_v = ((value - tv).square() * vw).sum() / vw.sum().clamp(min=1.0)
     loss_m = torch.zeros((), device=device)
     if margin is not None:
         tm = torch.from_numpy(b["margins"]).to(device)
@@ -97,7 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="ludometer.train.mixtrain")
     p.add_argument("--base", type=Path, help="checkpoint to start from")
     p.add_argument("--config", type=Path, help="fresh net from this configs/*.json instead")
-    p.add_argument("--data", nargs="+", required=True, help="path.npz[:weight] ...")
+    p.add_argument(
+        "--data", nargs="+", required=True,
+        help="path.npz[:weight[:policy]] ... (':policy' = no value/margin loss on that corpus)",
+    )
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--steps", type=int, required=True)
     p.add_argument("--batch-size", type=int, default=1024)
@@ -129,9 +140,10 @@ def main(argv: list[str] | None = None) -> int:
 
     corpora = []
     for i, spec in enumerate(args.data):
-        path, _, w = spec.partition(":")
+        path, _, rest = spec.partition(":")
+        w, _, flag = rest.partition(":")
         t0 = time.time()
-        c = Corpus(Path(path), float(w or 1.0), args.holdout, args.seed + i)
+        c = Corpus(Path(path), float(w or 1.0), args.holdout, args.seed + i, flag == "policy")
         corpora.append(c)
         print(f"loaded {path}: {c.n:,} rows (weight {c.weight}) in {time.time() - t0:.0f}s", flush=True)
     total_w = sum(c.weight for c in corpora)
