@@ -20,3 +20,6 @@ data/human/
 data/cloud/
 data/faience/
 runs/**/*.npz
+
+# monthly tarballs of data/human/raw for the HF mirror (push_hf.py)
+data/human_raw_archives/
