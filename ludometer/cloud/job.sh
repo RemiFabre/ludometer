@@ -45,6 +45,23 @@ if [ "${RLX_ENTRY:-generator}" = "atlas" ]; then
     --net "$RLX_RUN=hub:$RLX_RUN" --weights "$RLX_WEIGHTS" --device cuda --workers "$RLX_WORKERS" \
     --upload "$RLX_SHARDS" --out "/work/out/atlas-$RLX_RUN-$RLX_TAG.npz" $RLX_EXTRA
 fi
+if [ "${RLX_ENTRY:-generator}" = "gate" ]; then
+  # A match on the job's CPUs: RLX_ASSET lists the checkpoints (downloaded to
+  # /work/assets), RLX_EXTRA is the gauntlet's own arguments (specs point at
+  # /work/assets/<name>); the result json goes to the shards repo under gates/.
+  mkdir -p /work/out
+  python -m ludometer.eval.gauntlet --workers "$RLX_WORKERS" --nice 0 --quiet \
+    --json "/work/out/gate-$RLX_TAG.json" $RLX_EXTRA
+  python - <<'PY'
+import os
+from ludometer.cloud.hub import hub_from_spec
+hub = hub_from_spec(os.environ["RLX_SHARDS"], os.environ.get("HF_TOKEN"))
+name = f"gates/{os.environ['RLX_RUN']}-{os.environ['RLX_TAG']}.json"
+hub.put(f"/work/out/gate-{os.environ['RLX_TAG']}.json", name)
+print("[rl-experiment] uploaded", name)
+PY
+  exit 0
+fi
 if [ "${RLX_ENTRY:-generator}" = "label_rs" ]; then
   mkdir -p /work/out
   exec python -m ludometer.cloud.label_rs --positions "/work/assets/$RLX_ASSET" --net "hub:$RLX_RUN" \

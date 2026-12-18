@@ -411,7 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     l.add_argument("--dry-run", action="store_true")
     l.add_argument(
-        "--entry", default="generator", choices=["generator", "label", "label_rs", "bench", "atlas"]
+        "--entry", default="generator", choices=["generator", "label", "label_rs", "bench", "atlas", "gate"]
     )
     l.add_argument(
         "--asset",

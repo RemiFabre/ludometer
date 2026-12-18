@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from ludometer.agents.greedy import GreedyAgent
 from ludometer.agents.heuristic import HeuristicAgent
@@ -246,18 +246,34 @@ def load_agent(spec: str, seed: int | None = None):
             raise ValueError("mcts spec needs a checkpoint path: mcts:<path>?sims=<n>")
         # ``fpu=parent`` (2026-12-18): the search values untried moves at the node's
         # mean minus 0.2 (MCTSConfig.fpu_parent) instead of the constant 0.
+        # ``cfg.<field>=<value>``: any other MCTSConfig number (c_puct, fpu_reduction,
+        # ...), for search-setting matches.
+        from dataclasses import fields as _fields
+        from dataclasses import replace as _replace
+
+        from ludometer.train.mcts import MCTSConfig as _MC
+
         parts = [q for q in query.split("&") if q]
-        fpu_parent = "fpu=parent" in parts
-        query = "&".join(q for q in parts if q != "fpu=parent")
+        overrides: dict[str, Any] = {}
+        if "fpu=parent" in parts:
+            overrides["fpu_parent"] = True
+        types = {f.name: f.type for f in _fields(_MC)}
+        for q in parts:
+            if q.startswith("cfg."):
+                key, _, value = q[4:].partition("=")
+                if key not in types or key == "sims":
+                    raise ValueError(f"unknown search setting {key!r}")
+                t = str(types[key])
+                overrides[key] = (value in ("1", "true", "True")) if t in ("bool", "<class 'bool'>") else (
+                    int(value) if t in ("int", "<class 'int'>") else float(value))
+        query = "&".join(q for q in parts if q != "fpu=parent" and not q.startswith("cfg."))
         sims, think, engine = _parse_options_engine(query, DEFAULT_SIMS)
         from ludometer.train.mcts_agent import MCTSAgent  # lazy: needs torch
 
         extra = {} if engine is None else {"engine": engine}
         agent = MCTSAgent.from_checkpoint(path, sims=sims, seed=seed, **extra)
-        if fpu_parent:
-            from dataclasses import replace as _replace
-
-            agent.mcts.config = _replace(agent.mcts.config, fpu_parent=True)
+        if overrides:
+            agent.mcts.config = _replace(agent.mcts.config, **overrides)
         agent.set_time_budget(think)
         agent.spec_info = {
             "kind": "mcts",
