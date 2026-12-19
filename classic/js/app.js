@@ -1906,11 +1906,11 @@ if (analyticsOn()) {
 /* One line of news, shown until dismissed. Bump NEWS_VERSION when the line
  * changes and it comes back exactly once; the dismissal lives in
  * localStorage, like every other preference on this page (no cookies). */
-const NEWS_VERSION = "2026-09-05";
+const NEWS_VERSION = "2026-12-19";
 // one line per change, so unrelated news never reads as one feature
 const NEWS_LINES = [
-  "Porcelain, a new strongest opponent: it beats Cobalt three games in four at the same thinking time.",
-  "Choose your opponent's strength in the top bar.",
+  "Ultramarine, our strongest net ever: it beats Porcelain four games in five at the same thinking time, and it keeps thinking while you plan your move.",
+  "Pick it in the Opponent menu in the top bar.",
 ];
 (() => {
   let seen = null;
