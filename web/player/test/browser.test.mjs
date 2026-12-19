@@ -234,6 +234,13 @@ async function main() {
         source: 'try { localStorage.setItem("faience.share", "on"); } catch (e) {}',
       });
     }
+    // TEST_BOT=<id> plays that opponent instead of the default (the menu's
+    // own remembered choice), e.g. a new bot before it ships
+    if (process.env.TEST_BOT) {
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "try { localStorage.setItem(\"faience.bot\", " + JSON.stringify(process.env.TEST_BOT) + "); } catch (e) {}",
+      });
+    }
     await page.send("Page.navigate", { url });
 
     console.log(LIVE ? `testing the live site ${url}` : `serving ${ROOT} on ${url}`);
