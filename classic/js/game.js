@@ -95,11 +95,18 @@ export class GameSession {
   }
 
   get humanTurn() {
-    return !this.state.isTerminal && this.state.currentPlayer === this.humanSeat;
+    return !this.state.isTerminal && !this.resigned && this.state.currentPlayer === this.humanSeat;
   }
 
   get aiTurn() {
-    return !this.state.isTerminal && this.state.currentPlayer === this.aiSeat;
+    return !this.state.isTerminal && !this.resigned && this.state.currentPlayer === this.aiSeat;
+  }
+
+  /** You concede: the game stops where it stands and the bot wins it. Nobody moves
+   * again; the record says `final.resigned`, and the ingest counts it as the bot's win. */
+  resign() {
+    if (this.state.isTerminal) throw new IllegalMove("the game is already over");
+    this.resigned = true;
   }
 
   legalForHuman() {
@@ -206,6 +213,7 @@ export class GameSession {
   /** Apply the human's action. The caller then asks for `aiReplies`. */
   playHuman(actionId) {
     if (this.state.isTerminal) throw new IllegalMove("the game is over, start a new one");
+    if (this.resigned) throw new IllegalMove("you resigned this game, start a new one");
     if (this.state.currentPlayer !== this.humanSeat) throw new IllegalMove("it is not your turn");
     if (!Number.isInteger(actionId) || actionId < 0 || actionId >= ACTION_SPACE) {
       throw new IllegalMove(`action id must be an integer in 0..179, got ${actionId}`);
@@ -231,6 +239,7 @@ export class GameSession {
       human_seat: this.humanSeat,
       ai_seat: this.aiSeat,
       your_turn: this.humanTurn,
+      resigned: !!this.resigned,
       ai_pending: this.aiTurn,
       think_time_s: this.thinkTimeS,
       human_legal_actions: this.legalForHuman(),

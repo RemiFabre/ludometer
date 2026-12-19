@@ -91,6 +91,9 @@
       <!-- move navigation: pure replay of positions the page already has -->
       <div id="nav" aria-label="Move navigation"></div>
       <button type="button" class="btn" id="hint" disabled>Suggest a move</button>
+      <!-- Resign asks twice (the second tap says "Yes, resign"); once the game is
+           over, by resigning or by the last tile, the same button deals the next one -->
+      <button type="button" class="btn btn-resign" id="resign" disabled>Resign</button>
       <button type="button" class="btn hidden" id="cancel">Clear selection</button>
       <!-- confirm mode: while a move is placed, this row's usual controls make
            way for the banner — same row, same height, nothing on the page moves -->

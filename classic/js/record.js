@@ -86,13 +86,15 @@ export function buildRecord(session, extra = {}) {
       outcome: outcomeOf(session),
       rounds: state.roundIndex + 1,
       exhausted: !!state.exhausted,
+      // only on a game you resigned: unfinished, and the bot's win
+      ...(session.resigned && !state.isTerminal ? { resigned: true } : {}),
     },
   };
 }
 
 function outcomeOf(session) {
   const state = session.state;
-  if (!state.isTerminal) return null;
+  if (!state.isTerminal) return session.resigned ? "ai" : null;
   const mine = state.scores[session.humanSeat];
   const theirs = state.scores[session.aiSeat];
   if (mine > theirs) return "human";

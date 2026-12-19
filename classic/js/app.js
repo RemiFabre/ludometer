@@ -78,7 +78,7 @@ const ui = {
   bot: el("bot"), botField: el("bot-field"), botChip: el("bot-chip"),
   think: el("think"), deal: el("deal"), engineBar: el("engine-bar"),
   engineText: el("engine-text"), aboutMeta: el("about-meta"), middle: el("middle"),
-  prompt: el("prompt"), hint: el("hint"), cancel: el("cancel"), fly: el("fly"),
+  prompt: el("prompt"), hint: el("hint"), resign: el("resign"), cancel: el("cancel"), fly: el("fly"),
   scoring: el("scoring"), log: el("log"), coach: el("coach"),
   coachField: el("coach-field"), coachLegend: el("coach-legend"), counts: el("counts"),
   record: el("record"), recordNote: el("record-note"),
@@ -111,6 +111,8 @@ let adviserState = "none";
 let backend = null;    // {name, batch, margin, rate} — what the worker settled on
 let engineReady = false;
 let liveSims = 0;      // positions the current search has visited
+let resignArmed = false; // the Resign button asked once, waiting for "Yes, resign"
+let resignTimer = null;
 let coachOn = false;   // rate my moves with the AI's own search
 let notice = "";       // a passing message, shown in the band, never over the board
 let noticeTimer = null;
@@ -252,6 +254,7 @@ function setBusy(on) {
   document.body.classList.toggle("locked", on);
   ui.deal.disabled = on || !engineReady;
   ui.hint.disabled = on || !engineReady || !S || !S.your_turn;
+  syncResign();
   nav.draw(); // browsing the history is off while tiles are in the air
   // the tiles you may pick up depend on this, and unlocking has to give them
   // back — safe here because tiles only ever fly while busy
@@ -586,7 +589,7 @@ function render() {
     legalActions: live && !placed ? S.human_legal_actions : [],
     selection: live && !placed ? sel : null,
     title: "You",
-    toMove: live && !base.is_terminal && base.current_player === S.human_seat,
+    toMove: live && !base.is_terminal && !S.resigned && base.current_player === S.human_seat,
     highlightRow: live && suggestion ? suggestion.dest : undefined,
     // a hint opens exactly its own destination row; free selections open all
     openOnly: live && suggestion ? suggestion.dest : undefined,
@@ -596,12 +599,13 @@ function render() {
     state: st,
     title: aiLabel(),
     chip: bot && bot.swatch,
-    toMove: live && !base.is_terminal && base.current_player === S.ai_seat,
+    toMove: live && !base.is_terminal && !S.resigned && base.current_player === S.ai_seat,
   });
   renderCounts(st);
   renderLog(ui.log, (live ? S.log : frame.log) || []);
   ui.cancel.classList.toggle("hidden", !live || !sel || !!placed);
   ui.hint.disabled = busy || !engineReady || !live || !S.your_turn || !!placed;
+  syncResign();
   syncCoach();
   if (live && !placed && suggestion) {
     const dish = middle.sourceEl(suggestion.source);
@@ -642,6 +646,17 @@ function renderStatus(frame) {
     return;
   }
 
+  if (S.resigned && !st.is_terminal) {
+    status.set({
+      headline: "You resigned: " + botName() + " wins",
+      detail:
+        "The board stays as it was, " + st.scores[S.human_seat] + "–" + st.scores[S.ai_seat] +
+        " in round " + (st.round + 1) + ".",
+      tone: "end",
+    });
+    ui.prompt.textContent = "Next game deals new tiles.";
+    return;
+  }
   if (st.is_terminal) {
     const mine = st.scores[S.human_seat];
     const theirs = st.scores[S.ai_seat];
@@ -759,7 +774,7 @@ function newGame(event) {
   forked = null; // a branch not moved on yet: its old line was shared at fork
   // dealing over a live game abandons it; an abandoned game is position data
   // worth keeping too, flagged unfinished (docs/HUGGINGFACE.md D5)
-  if (session && !session.state.isTerminal) shareRecord(currentRecord());
+  if (session && !session.state.isTerminal && !session.resigned) shareRecord(currentRecord());
   session = new GameSession({
     seed,
     humanPlaysFirst: ui.first.checked,
@@ -1306,6 +1321,73 @@ function startPonder() {
     });
 }
 
+/* ---------------------------------------------------------------- resigning */
+/* Rather than walking away from a lost game, you can concede it: the bot wins, the
+ * game is shared as resigned, and the same button then deals the next game. It asks
+ * twice ("Yes, resign" for 4 seconds), on your turn only, so a stray tap costs nothing
+ * and no search of the bot's is ever cut short in the middle of its move. */
+function gameOver() {
+  return !!S && (S.resigned || S.state.is_terminal);
+}
+
+function syncResign() {
+  if (gameOver()) {
+    resignArmed = false;
+    ui.resign.textContent = "Next game";
+    ui.resign.classList.remove("armed");
+    ui.resign.classList.add("btn-primary");
+    ui.resign.disabled = busy || !engineReady;
+    return;
+  }
+  ui.resign.textContent = resignArmed ? "Yes, resign" : "Resign";
+  ui.resign.classList.toggle("armed", resignArmed);
+  ui.resign.classList.remove("btn-primary");
+  ui.resign.disabled =
+    busy || !engineReady || !S || !S.your_turn || nav.browsing() || !!proposal;
+}
+
+function onResignClick() {
+  if (!S) return;
+  if (gameOver()) {
+    newGame();
+    return;
+  }
+  clearTimeout(resignTimer);
+  if (!resignArmed) {
+    resignArmed = true;
+    resignTimer = setTimeout(() => {
+      resignArmed = false;
+      syncResign();
+    }, 4000);
+    syncResign();
+    return;
+  }
+  resignArmed = false;
+  resign();
+}
+
+function resign() {
+  if (!session || session.state.isTerminal || session.resigned || busy || !S.your_turn) return;
+  if (pondering && !pondering.done) {
+    cancelSearches(); // a bot thinking on your time stops at once
+    pondering = null;
+  }
+  sel = null;
+  suggestion = null;
+  proposal = null;
+  session.resign();
+  adopt();
+  showRecord();
+  shareRecord(currentRecord());
+  const model = meta ? meta.run + "-" + meta.checkpoint : "unknown";
+  track("game-end/" + model + "/resigned", {
+    title:
+      S.state.scores[S.human_seat] + "–" + S.state.scores[S.ai_seat] +
+      " in round " + (S.state.round + 1),
+  });
+  say("you resigned");
+}
+
 /* Only while the page is in view: a tab in the background, a phone in a pocket
  * or a locked screen stops the thinking-ahead at once (the tree it grew is kept),
  * and it picks up again for the same position when the page comes back. So a
@@ -1720,7 +1802,7 @@ function forkTo(ply) {
     return false;
   }
   // the abandoned line is position data worth keeping, like any abandoned game
-  if (!prior.state.isTerminal) {
+  if (!prior.state.isTerminal && !prior.resigned) {
     shareRecord(buildRecord(prior, { net: meta || {}, backend: backend ? backend.name : null }));
   }
   forked = prior; // Escape before the first new move puts the old line back
@@ -1760,6 +1842,11 @@ function currentRecord() {
 
 /** What the row under a finished game says depends on the sharing switch. */
 function recordInvite() {
+  if (session && session.resigned) {
+    return sharingOn()
+      ? "Resigned, and shared as the bot's win, with the moves so far. You can keep a copy too."
+      : "Resigned. Sharing is off, so nothing was sent. You can still save the game.";
+  }
   return sharingOn()
     ? "Finished, and shared: the moves, the tiles that were dealt, and which " +
         "net you played are on their way to the public training pile. Thank " +
@@ -1816,7 +1903,7 @@ ui.recordCopy.addEventListener("click", async () => {
  * this moment), and never blocks the navigation. A finished game was already
  * shared when it ended, so terminal positions send nothing here. */
 window.addEventListener("pagehide", () => {
-  if (session && !session.state.isTerminal) shareOnLeave(currentRecord());
+  if (session && !session.state.isTerminal && !session.resigned) shareOnLeave(currentRecord());
 });
 
 // wake the collector while the first game is still being dealt, and deliver
@@ -1839,6 +1926,7 @@ ui.think.addEventListener("change", () => {
   if (S) render();
 });
 ui.hint.addEventListener("click", askHint);
+ui.resign.addEventListener("click", onResignClick);
 ui.confirm.addEventListener("click", () => {
   if (!proposal || busy) return;
   play(proposal.id); // play() reads the proposal itself; it stays up until the
