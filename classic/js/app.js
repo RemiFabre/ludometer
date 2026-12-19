@@ -227,7 +227,7 @@ const nav = createHistory(ui.nav, {
 const COACH_THINK_S = 2;
 const COACH_MAX_THINK_S = 3;
 const coachLegend = () =>
-  "Coach mode rates your move with " + strongestBot().name + "'s search (our strongest " +
+  "Coach mode rates your move with " + strongestBot().name + "'s search (the advice " +
   "net, whoever you play against): 0.00 = the move it would have played, −1 ≈ a whole " +
   "win thrown away. The coach reads the position while you think, so the verdict " +
   "usually lands with your move.";
@@ -288,8 +288,12 @@ worker.onerror = (event) => {
  * like. One request at a time, and `cancelSearches` (which bypasses the
  * queue on purpose) tells whatever is running to yield first. */
 let workerChain = Promise.resolve();
+let pondering = null; // {forSession, ply} while the opponent thinks on your time
 
 function ask(message, onProgress) {
+  // anything else the page wants from the worker outranks the opponent's
+  // thinking-ahead: stop it where it stands (the tree it grew is kept)
+  if (pondering && !pondering.done && message.type !== "ponder") cancelSearches();
   const send = () =>
     new Promise((resolve, reject) => {
       const id = nextId++;
@@ -406,6 +410,8 @@ async function loadBot(b) {
           wasm: new URL(BACKENDS[name].wasm, import.meta.url).href,
         })),
         modelUrl: new URL("../" + b.dir + "/model.onnx", import.meta.url).href,
+        // this bot's own search rules, if its bots.json entry has any (see worker.js)
+        search: b.search || null,
       },
       (msg) => {
         if (msg.type !== "loading") return;
@@ -479,9 +485,11 @@ function describeModel() {
 }
 
 /* ---------------------------------------------------------------- the boards */
-/** The strongest entry in the roster: the one that gives advice. */
+/** The strongest entry in the roster: the default opponent and the one that gives
+ * advice. Entries marked "not_default" are listed like any other opponent but never
+ * take either role (a new bot shown beside the default, docs/BOT_DEPLOYMENT.md). */
 function strongestBot() {
-  const regular = bots.filter((b) => !b.experimental);
+  const regular = bots.filter((b) => !b.experimental && !b.not_default);
   return (regular.length ? regular : bots).reduce((a, b) =>
     ((b.meta && b.meta.elo) || 0) > ((a.meta && a.meta.elo) || 0) ? b : a
   );
@@ -496,7 +504,11 @@ async function ensureAdviser() {
   adviserState = "loading";
   say("downloading " + top.name + ", the advice net (13 MB, cached after once)");
   try {
-    await ask({ type: "coach", modelUrl: new URL("../" + top.dir + "/model.onnx", import.meta.url).href });
+    await ask({
+      type: "coach",
+      modelUrl: new URL("../" + top.dir + "/model.onnx", import.meta.url).href,
+      search: top.search || null,
+    });
     adviserState = "ready";
     say(top.name + " is ready to advise");
     return true;
@@ -599,6 +611,7 @@ function render() {
     }
   }
   startAnalysis(); // with coach mode on and your turn, the coach starts reading
+  startPonder(); // a bot that thinks on your time starts doing so
 }
 
 /** Draw one position and nothing else — a history frame, or a step in a turn. */
@@ -1261,6 +1274,53 @@ async function flushRatings() {
  * rating, so the verdict is never worse than it used to be. */
 const ANALYSIS_MIN_SIMS = 400;
 
+/* Thinking on your time: a bot whose search block says `"ponder": true` keeps
+ * growing its tree while you choose (never with coach mode on: the coach has
+ * the worker then). Bounded, so a tab left open goes quiet. */
+const PONDER_PER_THINK = 5; // at most this many times the bot's own think time
+const PONDER_MAX_S = 10;
+const ponderTotals = { runs: 0, sims: 0, kept: 0 }; // read by the browser test
+window.faiencePonder = ponderTotals;
+
+function startPonder() {
+  const rules = bot && bot.search;
+  if (!rules || rules.ponder !== true || rules.tree_reuse !== true) return;
+  if (coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;
+  if (document.hidden) return; // only while the page is in view
+  if (!(session.thinkTimeS > 0) || session.state.isTerminal) return;
+  if (pondering && pondering.forSession === session && pondering.ply === S.ply) return;
+  const job = { forSession: session, ply: S.ply };
+  pondering = job;
+  const budgetS = Math.min(PONDER_PER_THINK * session.thinkTimeS, PONDER_MAX_S);
+  ask({ type: "ponder", setup: session.state.toSetup(), budgetS })
+    .catch(() => null)
+    .then((reply) => {
+      if (reply && reply.ponder && reply.ponder.sims) {
+        ponderTotals.runs += 1;
+        ponderTotals.sims += reply.ponder.sims;
+        ponderTotals.kept += reply.ponder.kept || 0;
+      }
+      // keep the marker for this position (so it is not restarted on a redraw),
+      // but nothing is running any more
+      if (pondering === job) pondering = { ...job, done: true };
+    });
+}
+
+/* Only while the page is in view: a tab in the background, a phone in a pocket
+ * or a locked screen stops the thinking-ahead at once (the tree it grew is kept),
+ * and it picks up again for the same position when the page comes back. So a
+ * page left open never drains a battery. */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (pondering && !pondering.done) {
+      cancelSearches();
+      pondering = null; // unfinished: free to start again for this position
+    }
+  } else {
+    startPonder();
+  }
+});
+
 function startAnalysis() {
   if (!coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;
   if (bot && bot.id !== strongestBot().id && adviserState !== "ready") return;
@@ -1330,7 +1390,7 @@ async function askHint() {
     suggestion = { source: move.source, color: move.color, dest: move.dest };
     sel = { source: move.source, color: move.color };
     render();
-    say(strongestBot().name + " would " + move.text);
+    say(strongestBot().name + " would " + move.text.replace(/^took /, "take "));
   } catch (err) {
     say(err.message);
   } finally {

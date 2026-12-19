@@ -58,6 +58,21 @@ export const DEFAULT_CONFIG = {
   cPuct: 1.4,
   chanceChildren: 4,
   fpu: 0.0, // Q assumed for an unvisited edge, in the parent's frame
+  /* `fpuParent: true` replaces the constant above by "this node's mean value so
+   * far minus fpuReduction" (KataGo's rule; `fpu_parent` / `fpu_reduction` in
+   * mcts.py). Off by default: every shipped bot keeps the search it was gated
+   * with until the switch is decided. Measurement: docs/IDEAS_2026-12.md. */
+  fpuParent: false,
+  fpuReduction: 0.2,
+  /* Keep the tree between moves. When on, a new search looks for its position
+   * among the previous root's children and grandchildren (our move, then the
+   * reply) and starts from that node with everything already searched below
+   * it, instead of from nothing. Only deterministic edges are followed: after
+   * a refill the kept tree holds sampled deals, not the real one, so the search
+   * starts fresh. `sims` and the time budget count NEW simulations, so the same
+   * second of thinking ends with a bigger tree. Off by default (a per-bot
+   * setting, like fpuParent). */
+  treeReuse: false,
   /* Leaves gathered per forward pass. 1 is the original one-at-a-time search;
    * the worker raises it to what the active backend actually likes (measured:
    * 16 for WASM, 64 for WebGPU). This is a *ceiling* — see `batchRamp`. */
@@ -100,6 +115,19 @@ const YIELD_EVERY = 64;
 const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const yieldToLoop = () => new Promise((r) => setTimeout(r, 0));
 
+/** Everything public about a position; equal keys mean the same search root. */
+function stateKey(s) {
+  const bag = [0, 0, 0, 0, 0];
+  for (let i = 0; i < s.bag.length; i++) bag[s.bag[i]] += 1;
+  return [
+    s.currentPlayer, s.firstPlayer, s.roundIndex, s.markerInCenter ? 1 : 0, s.tilesLeft,
+    s.scores.join(","), s.factories.map((f) => f.join("")).join("|"), s.center.join(","),
+    s.lid.join(","), bag.join(","), s.walls.map((w) => w.join("")).join("|"),
+    s.plColor.map((x) => x.join(",")).join("|"), s.plCount.map((x) => x.join(",")).join("|"),
+    s.floor.map((f) => f.join(",")).join("|"), s.floorMarker.map((m) => (m ? 1 : 0)).join(""),
+  ].join(";");
+}
+
 class Node {
   constructor(state) {
     this.state = state;
@@ -112,6 +140,7 @@ class Node {
     this.children = null; // Node | Map<string, Node> | null, per edge
     this.expanded = false;
     this.pending = false; // already queued for evaluation in the current batch
+    this.inFlight = 0; // descents through this node whose leaf is not evaluated yet
     this.nVisits = 0;
     this.terminalV0 = state.isTerminal ? state.outcome() || 0 : 0;
     // The margin of a finished game is the real score gap, in player 0's frame,
@@ -166,14 +195,16 @@ export class MCTS {
    */
   async search(state, opts = {}) {
     const { timeLimitS = 0, onProgress = null, shouldStop = null } = opts;
-    const root = this._newNode(state.clone());
+    if (state.isTerminal) throw new Error("cannot search a terminal state");
+    let root = this.config.treeReuse && this._root ? this._findKept(this._root, state) : null;
+    this.reusedVisits = root ? root.nVisits : 0;
+    if (!root) root = this._newNode(state.clone());
     // kept so a caller can read the root's edge statistics back out afterwards —
     // that table is all coach mode is (see rootChildren)
     this._root = root;
-    if (root.isTerminal) throw new Error("cannot search a terminal state");
     const started = nowMs();
 
-    const value = await this._expand(root);
+    const value = root.expanded ? 0 : await this._expand(root);
     if (root.legal.length === 1) {
       const policy = new Float32Array(ACTION_SPACE);
       policy[root.legal[0]] = 1;
@@ -317,6 +348,27 @@ export class MCTS {
   }
 
   /* --------------------------------------------------------------- internals */
+  /** The node of the previous tree that IS `state`, at most two plies down. */
+  _findKept(old, state) {
+    const key = stateKey(state);
+    const same = (node) =>
+      node instanceof Node &&
+      !node.isTerminal &&
+      node.player === state.currentPlayer &&
+      node.state.roundIndex === state.roundIndex &&
+      node.state.tilesLeft === state.tilesLeft &&
+      stateKey(node.state) === key;
+    if (same(old)) return old;
+    if (!old.expanded) return null;
+    for (const child of old.children) {
+      if (!(child instanceof Node)) continue; // never tried, or a refill (sampled deals)
+      if (same(child)) return child;
+      if (!child.expanded) continue;
+      for (const grand of child.children) if (same(grand)) return grand;
+    }
+    return null;
+  }
+
   _newNode(state) {
     this.nodesCreated += 1;
     return new Node(state);
@@ -331,11 +383,21 @@ export class MCTS {
   }
 
   _select(node) {
-    const { cPuct, fpu } = this.config;
+    const { cPuct, fpuParent, fpuReduction } = this.config;
     const priors = node.priors;
     const visits = node.visits;
     const wins = node.wins;
     const scale = cPuct * Math.sqrt(node.nVisits + 1);
+    let fpu = this.config.fpu;
+    // The node's mean over FINISHED simulations only: a batch in flight has
+    // already counted its visits and laid its virtual losses on `wins`, and a
+    // mean that included them would sink with every pending descent.
+    const finished = node.nVisits - node.inFlight;
+    if (fpuParent && finished > 0) {
+      let total = 0;
+      for (let i = 0; i < wins.length; i++) total += wins[i];
+      fpu = (total + this.config.virtualLoss * node.inFlight) / finished - fpuReduction;
+    }
     let best = -1e30;
     let bestI = 0;
     for (let i = 0; i < visits.length; i++) {
@@ -470,6 +532,7 @@ export class MCTS {
       node.visits[index] += 1;
       node.nVisits += 1;
       node.wins[index] -= vl;
+      node.inFlight += 1;
       path.push([node, index]);
       node = this._child(node, index);
     }
@@ -483,6 +546,7 @@ export class MCTS {
       const index = path[k][1];
       const sign = parent.player === 0 ? 1 : -1;
       parent.wins[index] += vl + sign * v0;
+      parent.inFlight -= 1;
       if (parent.margins) parent.margins[index] += sign * m0;
     }
   }

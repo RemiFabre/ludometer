@@ -63,6 +63,36 @@ let evaluator = null; // the OPPONENT's net: the one `search` plays with
 let coach = null;
 let mainSpec = null; // the runtime/EP the main net settled on; the coach reuses it
 let searchConfig = {};
+/* Per-bot search rules. A bot's entry in model/bots.json may carry a
+ * `"search": {"fpu_parent": true, "fpu_reduction": 0.2}` block; the page sends
+ * it with "init" (the opponent) and "coach" (the advice net), and only that
+ * bot's searches use it. A bot without the block searches exactly as it always
+ * has: search improvements ship inside new bots, never under existing ones. */
+let botSearch = {};
+let coachSearch = {};
+/* With `tree_reuse` the opponent's search object lives across moves, so that a
+ * search can start from what the previous one already explored (mcts.js
+ * `treeReuse`); it finds its place by comparing positions, so a new game or
+ * an undo simply starts fresh. Dropped whenever the opponent changes. */
+let botMcts = null;
+
+function searchOptions(block) {
+  const out = {};
+  if (block && typeof block === "object") {
+    if (block.fpu_parent === true) out.fpuParent = true;
+    if (block.tree_reuse === true) out.treeReuse = true;
+    // thinking on the person's time only makes sense on a tree that is kept
+    if (block.ponder === true && block.tree_reuse === true) out.ponder = true;
+    if (typeof block.fpu_reduction === "number" && block.fpu_reduction >= 0) {
+      out.fpuReduction = block.fpu_reduction;
+    }
+    if (typeof block.c_puct === "number" && block.c_puct > 0) out.cPuct = block.c_puct;
+    if (Number.isInteger(block.chance_children) && block.chance_children >= 1) {
+      out.chanceChildren = block.chance_children;
+    }
+  }
+  return out;
+}
 /* Cancellation is a GENERATION, not a flag. A flag had a race: "cancel" then
  * "search" arrive back to back, the new search resets the flag before the
  * still-running analysis checks it, and the analysis runs its whole budget
@@ -152,6 +182,9 @@ async function init(msg) {
   if (!evaluator) throw new Error("no usable onnxruntime backend — " + tried.join("; "));
 
   searchConfig = { ...(BATCH_BY_BACKEND[evaluator.backend] || { batch: 1, minBatch: 1 }) };
+  botSearch = searchOptions(msg.search);
+  coachSearch = {};
+  botMcts = null;
   return {
     bytes: bytes.length,
     backend: evaluator.backend,
@@ -166,6 +199,7 @@ async function init(msg) {
 async function coachInit(msg) {
   if (!msg.modelUrl) {
     coach = null;
+    coachSearch = {};
     return { coach: false };
   }
   if (!ort || !mainSpec) throw new Error("the opponent's net must load first");
@@ -176,11 +210,14 @@ async function coachInit(msg) {
   });
   const warm = AzulState.newGame(1, new Rng(1));
   await coach.evaluate(warm, warm.legalActions());
+  coachSearch = searchOptions(msg.search);
   return { coach: true, bytes: bytes.length };
 }
 
 /** Whoever gives advice: the dedicated coach net, or the opponent itself. */
 const adviser = () => coach || evaluator;
+/** ...and the search rules that go with that net. */
+const adviserConfig = () => ({ ...searchConfig, ...(coach ? coachSearch : botSearch) });
 
 /** The search's own timing, so the page can show a real positions/s. */
 let lastRate = null;
@@ -200,7 +237,14 @@ async function search(msg) {
     return { action: legal[0], search: { sims: 0, elapsedS: 0, forced: true } };
   }
 
-  const mcts = new MCTS(evaluator, searchConfig, new Rng(rng.next()));
+  let mcts;
+  if (botSearch.treeReuse) {
+    const { ponder: _flag, ...rules } = botSearch;
+    if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...rules }, new Rng(rng.next()));
+    mcts = botMcts;
+  } else {
+    mcts = new MCTS(evaluator, { ...searchConfig, ...botSearch }, new Rng(rng.next()));
+  }
   const gen = cancelGen;
   const result = await mcts.search(state, {
     timeLimitS: msg.budgetS,
@@ -232,6 +276,29 @@ async function search(msg) {
 }
 
 /**
+ * Pondering: grow the opponent's kept tree while the person is choosing.
+ *
+ * Only for a bot whose search block asks for it (`"ponder": true` with
+ * `"tree_reuse": true`). The search runs on the person's position with the
+ * bot's own rules; nothing is read out of it. When the person moves, the page
+ * cancels it and the bot's next search starts from the part of this tree that
+ * the move leads to (`_findKept`). Bounded by `budgetS`, so an idle tab stops.
+ */
+async function ponder(msg) {
+  if (!botSearch.ponder) return { ponder: { sims: 0 } };
+  const state = AzulState.fromSetup(msg.setup, new Rng(rng.next()));
+  if (state.isTerminal || state.legalActions().length < 2) return { ponder: { sims: 0 } };
+  const { ponder: _flag, ...rules } = botSearch;
+  if (!botMcts) botMcts = new MCTS(evaluator, { ...searchConfig, ...rules }, new Rng(rng.next()));
+  const gen = cancelGen;
+  const result = await botMcts.search(state, {
+    timeLimitS: msg.budgetS,
+    shouldStop: () => cancelGen !== gen,
+  });
+  return { ponder: { sims: result.sims, elapsedS: result.elapsedS, kept: botMcts.reusedVisits } };
+}
+
+/**
  * Coach mode: rate one of *your* moves with the AI's own search.
  *
  * A port of ludometer/gui/coach.py, definition for definition. The same PUCT
@@ -257,7 +324,7 @@ async function rate(msg) {
     return { coach: { ...base, delta: 0, forced: true } };
   }
 
-  const mcts = new MCTS(adviser(), searchConfig, new Rng(rng.next()));
+  const mcts = new MCTS(adviser(), adviserConfig(), new Rng(rng.next()));
   // honors cancel like every other search: when the human moves, the opponent
   // gets the worker back and the verdict is read from the tree as it stands
   const gen = cancelGen;
@@ -313,7 +380,7 @@ async function analyze(msg) {
   const base = { budgetS: msg.budgetS, legal: legal.length, sims: 0, elapsedS: 0 };
   if (legal.length <= 1) return { analysis: { ...base, forced: true, children: [] } };
 
-  const mcts = new MCTS(adviser(), searchConfig, new Rng(rng.next()));
+  const mcts = new MCTS(adviser(), adviserConfig(), new Rng(rng.next()));
   const gen = cancelGen;
   const result = await mcts.search(state, {
     timeLimitS: msg.budgetS,
@@ -370,6 +437,7 @@ self.onmessage = async (event) => {
     else if (msg.type === "policy") payload = await policy(msg);
     else if (msg.type === "rate") payload = await rate(msg);
     else if (msg.type === "analyze") payload = await analyze(msg);
+    else if (msg.type === "ponder") payload = await ponder(msg);
     else throw new Error(`unknown message type ${msg.type}`);
     self.postMessage({ type: msg.type === "init" ? "ready" : "result", id: msg.id, ...payload });
   } catch (err) {
