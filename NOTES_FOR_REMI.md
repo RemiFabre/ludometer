@@ -4,6 +4,15 @@ Running log of decisions, findings and things you should know. Newest entries on
 
 ---
 
+## 2026-12-19 — The big teacher at 300,000 games: +44 over Ultramarine's net, move for move
+
+`rlx_b3` (19.5M, 5 times the browser net) finished its 300,000 self-play games at 23:15. At 800
+simulations each, both `fpu_parent`, 200 games on the new Mac: **110-5-85 against Ultramarine's
+net (rlx_c2/ckpt-300000), +44 ± 25**. Too small an edge to make distilling it worthwhile now; its
+quick ladder was still rising at the end (2,749 to 2,797 over the last 16,384 games), so a later
+push would first train it further. Overnight, a keep-alive script relaunched its cloud GPU twice
+after the learner had stopped (about $13 lost); it now checks that the learner still wants games.
+
 ## 2026-12-18 (night) — Ultramarine candidate: +244 over Porcelain at 1 s a move in the browser
 
 `rlx_c2` extended from 150,000 to 300,000 games: ckpt-300000 vs ckpt-150000, both `fpu_parent`,
