@@ -119,7 +119,7 @@ git -C "$HF_CLONE" add -A
 if git -C "$HF_CLONE" diff --cached --quiet; then
   echo "the Space is already current"
 else
-  git -C "$HF_CLONE" -c user.name="deploy_player.sh" -c user.email="remi.fabre@pollen-robotics.com" \
+  git -C "$HF_CLONE" -c user.name="deploy_player.sh" -c user.email="deploy_player@ludometer.invalid" \
     commit --quiet -m "$MESSAGE"
 fi
 
