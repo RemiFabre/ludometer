@@ -48,12 +48,14 @@ STRONGER-than-current bots, in this order:
 
 (Ultramarine, 2026-12-18: run rlx_c2/ckpt-300000, Lapis Lazuli's net trained on
 300,000 more self-play games searched with the parent-relative first-play value,
-with `"search": {"fpu_parent": true, "fpu_reduction": 0.2, "tree_reuse": true}`
-in its bots.json entry. Rust, 2,200 simulations, its 150,000-game checkpoint
+with `"search": {"fpu_parent": true, "fpu_reduction": 0.2, "tree_reuse": true,
+"ponder": true}` in its bots.json entry; shipped 2026-12-19, not the default. Rust, 2,200 simulations, its 150,000-game checkpoint
 with that first-play rule against Porcelain: 246-9-45 over 300 games,
 +282 ± 27; 300,000 vs 150,000: +7 ± 25 over 200. Final gate, in the browser's
 own search (wasm, batch 16) at think 1.0, against Porcelain's original search:
-241-6-57 over 304 games on 152 paired seeds, +244 ± 25, about 2,808.)
+241-6-57 over 304 games on 152 paired seeds, +244 ± 25, about 2,808. Thinking on
+the visitor's time comes on top, about +92 in a match script where the person
+takes 2 s a move; a gate between bots cannot see it.)
 
 (Also recorded in `web/player/model/bots.json` under
 `reserved_for_future_nets`, with suggested swatch colours.) Rules:
@@ -86,7 +88,8 @@ it in the same spirit and record the extension here and in bots.json.
    the adviser; optional `"c_puct"` and `"chance_children"` override the
    defaults 1.4 and 4 the same way; `"ponder": true`, with `tree_reuse`, lets
    the bot keep searching while the person chooses, for at most five think
-   times or 10 s, and never while coach mode is on). Check a block with
+   times or 10 s, never while coach mode is on, and only while the page is
+   visible: a hidden tab or a locked phone stops it at once). Check a block with
    `TEST_SEARCH_BLOCK='{...}' node web/player/test/browser.test.mjs`.
    Search improvements ship this way, inside a new bot: an
    existing bot's entry is never given the block, so it keeps the search it

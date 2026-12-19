@@ -1286,6 +1286,7 @@ function startPonder() {
   const rules = bot && bot.search;
   if (!rules || rules.ponder !== true || rules.tree_reuse !== true) return;
   if (coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;
+  if (document.hidden) return; // only while the page is in view
   if (!(session.thinkTimeS > 0) || session.state.isTerminal) return;
   if (pondering && pondering.forSession === session && pondering.ply === S.ply) return;
   const job = { forSession: session, ply: S.ply };
@@ -1304,6 +1305,21 @@ function startPonder() {
       if (pondering === job) pondering = { ...job, done: true };
     });
 }
+
+/* Only while the page is in view: a tab in the background, a phone in a pocket
+ * or a locked screen stops the thinking-ahead at once (the tree it grew is kept),
+ * and it picks up again for the same position when the page comes back. So a
+ * page left open never drains a battery. */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (pondering && !pondering.done) {
+      cancelSearches();
+      pondering = null; // unfinished: free to start again for this position
+    }
+  } else {
+    startPonder();
+  }
+});
 
 function startAnalysis() {
   if (!coachOn || !engineReady || busy || !session || !S || !S.your_turn) return;

@@ -391,6 +391,21 @@ async function main() {
       // a bot that thinks on the person's time is doing so now; let it, then
       // ask for a hint (which must stop it at once) and read what it did
       await new Promise((r) => setTimeout(r, 1500));
+      // a hidden page (tab in the background, phone locked) stops it at once
+      const setHidden = (hidden) =>
+        page.eval(
+          "Object.defineProperty(document, 'hidden', { configurable: true, get: () => " + hidden + " });" +
+            "document.dispatchEvent(new Event('visibilitychange')); return true;"
+        );
+      const hidden0 = await page.eval("return window.faiencePonder.runs;");
+      const th = Date.now();
+      await setHidden(true);
+      await until("the pondering to stop when the page is hidden", () =>
+        page.eval("return window.faiencePonder.runs > " + hidden0 + " ? true : null;"), 8000);
+      console.log("pondering stopped", Date.now() - th, "ms after the page was hidden");
+      // and starts again for the same position when the page is back in view
+      await setHidden(false);
+      await new Promise((r) => setTimeout(r, 1500));
       const before = await page.eval("return window.faiencePonder.runs;");
       const t0 = Date.now();
       await page.eval('document.getElementById("hint").click(); return true;');
